@@ -396,7 +396,7 @@ let rawMap = false; // geographic sticker positions use unwarped spherical coord
 const OFFLINE_STATE = null; // replaced only in downloaded standalone copies
 const DEFAULT_GULF_LON=-88.5,DEFAULT_GULF_LAT=24;
 const SATELLITE_WORLD_SRC='globe-earth.jpg';
-const st = { geographyVersion:0, realistic:true,gulfLon:DEFAULT_GULF_LON,gulfLat:DEFAULT_GULF_LAT,spin: false, speed: 8, size: 96, trace: false, blue: true, cutout: false, lw: 45, lx: 5, ly: -8, lr: 0, shade: false, grid: false, countryBorders:true, landNames:false, waterNames:false, labels:{}, landScales:{}, ry: 0, rx: 0 };
+const st = { geographyVersion:0,cutoutDefaultVersion:0, realistic:true,gulfLon:DEFAULT_GULF_LON,gulfLat:DEFAULT_GULF_LAT,spin: false, speed: 8, size: 96, trace: false, blue: true, cutout: true, lw: 45, lx: 5, ly: -8, lr: 0, shade: false, grid: false, countryBorders:true, landNames:false, waterNames:false, labels:{}, landScales:{}, ry: 0, rx: 0 };
 
 // lon/lat -> texture pixels (equirectangular)
 // Magnify everything around Louisiana (like a lens on the globe), squeezing the rest of the world toward the back.
@@ -1524,7 +1524,7 @@ $('resetall').onclick=()=>{
   if(!window.confirm('Reset every projection setting, custom land size, label, and Louisiana alignment to its original value?'))return;
   clearTimeout(landRedrawTimer);tween=null;
   Object.assign(st,{geographyVersion:8,realistic:true,gulfLon:DEFAULT_GULF_LON,gulfLat:DEFAULT_GULF_LAT,
-    spin:false,speed:8,size:96,trace:false,blue:true,cutout:false,lw:45,lx:5,ly:-8,lr:0,shade:false,
+    spin:false,speed:8,size:96,trace:false,blue:true,cutout:true,lw:45,lx:5,ly:-8,lr:0,shade:false,
     grid:false,countryBorders:true,landNames:false,waterNames:false,labels:{},landScales:{},ry:LA_RY,rx:LA_RX});
   $('land-select').value='USA';$('restore-input').value='';populateLabelEditor();apply();redraw();
   settingsStatus('All projection settings restored to their defaults.');
@@ -1536,7 +1536,7 @@ function apply() {
   $('size').value = st.size; $('sizev').textContent = st.size + '%';
   globe.material = !st.trace&&(st.realistic||st.shade) ? litMat : flatMat; resize(); drawCutout();
 }
-function save() { window.claude?.hot?.snapshot?.(() => ({ ...st })); try { localStorage.setItem('kaos-cutout2', JSON.stringify(Object.fromEntries(['geographyVersion','realistic','gulfLon','gulfLat','cutout','lw','lx','ly','lr','size','trace','blue','shade','grid','countryBorders','landNames','waterNames','labels','landScales','speed','ry','rx'].map(k=>[k,st[k]])))); } catch (e) {} }
+function save() { window.claude?.hot?.snapshot?.(() => ({ ...st })); try { localStorage.setItem('kaos-cutout2', JSON.stringify(Object.fromEntries(['geographyVersion','cutoutDefaultVersion','realistic','gulfLon','gulfLat','cutout','lw','lx','ly','lr','size','trace','blue','shade','grid','countryBorders','landNames','waterNames','labels','landScales','speed','ry','rx'].map(k=>[k,st[k]])))); } catch (e) {} }
 
 function setViewMode(mode){
   if(mode==='trace')st.trace=true;
@@ -1764,7 +1764,10 @@ function start(data) {
   if(OFFLINE_STATE)Object.assign(st,OFFLINE_STATE,{spin:false});
   try { const sv = JSON.parse(localStorage.getItem('kaos-cutout2') || 'null'); if (sv) for (const k in sv) if (k in st && typeof sv[k] === typeof st[k]) st[k] = sv[k]; } catch (e) {}
   if (data && typeof data === 'object') for (const k in st) if (k !== 'spin' && k in data && typeof data[k] === typeof st[k]) st[k] = data[k];
-  if(st.geographyVersion!==8){Object.assign(st,{geographyVersion:8,realistic:true,cutout:false,trace:false,grid:false,gulfLon:DEFAULT_GULF_LON,gulfLat:DEFAULT_GULF_LAT,ry:LA_RY,rx:LA_RX});save();}
+  if(st.geographyVersion!==8){Object.assign(st,{geographyVersion:8,realistic:true,cutout:true,trace:false,grid:false,gulfLon:DEFAULT_GULF_LON,gulfLat:DEFAULT_GULF_LAT,ry:LA_RY,rx:LA_RX});save();}
+  // Switch the cutout on once for existing website users, without resetting their other settings.
+  // Explicit projection links are restored below and downloaded offline settings stay intact.
+  if(st.cutoutDefaultVersion!==1){st.cutoutDefaultVersion=1;if(!OFFLINE_STATE)st.cutout=true;save();}
   if(Math.abs(st.ry-7*D)<1e-4 && Math.abs(st.rx-52*D)<1e-4){st.ry=LA_RY;st.rx=LA_RX;} // migrate previous default orientation only
   if(!st.labels||typeof st.labels!=='object'||Array.isArray(st.labels))st.labels={};
   st.labels=Object.fromEntries(Object.entries(st.labels).filter(([k,v])=>Object.hasOwn(LABEL_DEFAULTS,k)&&typeof v==='string').map(([k,v])=>[k,v.slice(0,75)]));
