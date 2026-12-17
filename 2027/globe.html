@@ -236,12 +236,15 @@ body:not(.clean) #show{display:none}
 #load{position:fixed;inset:0;display:grid;place-items:center;font:24px "Lilita One",sans-serif;color:var(--gold);z-index:2;pointer-events:none}
 #ui{top:max(12px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));max-height:calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
 #project{background:#f5c518;color:#16131f;border-color:#f5c518;flex:1;font-weight:800}
+#restore-input{display:block;width:100%;min-height:70px;margin:8px 0;padding:8px;border:1px solid #45405a;border-radius:7px;background:#211d2d;color:var(--ink);font:14px system-ui,sans-serif;resize:vertical}
+#settings-status{font-size:12px;margin:4px 0 8px;color:var(--gold)}
+#settings-status:empty{display:none}
 #offline-status{font-size:12px;line-height:1.35;opacity:.8;min-height:1em}
 #iphone-hint{display:none}
 #iphone-hint.show{display:block}
 button:disabled{opacity:.55;cursor:not-allowed}
-#label-editor{border:1px solid #45405a;border-radius:9px;margin:0 0 12px;padding:9px}
-#label-editor summary{cursor:pointer;font-weight:700;padding:4px 0;color:var(--gold)}
+#label-editor,#restore-panel{border:1px solid #45405a;border-radius:9px;margin:0 0 12px;padding:9px}
+#label-editor summary,#restore-panel summary{cursor:pointer;font-weight:700;padding:4px 0;color:var(--gold)}
 #label-fields h3{font-size:13px;color:var(--gold);margin:14px 0 6px}
 #label-fields label{display:grid;grid-template-columns:minmax(0,1fr);gap:3px;font-size:12px;margin:0 0 9px}
 #label-fields input{width:100%;min-width:0;box-sizing:border-box;padding:8px;border:1px solid #514966;background:#1c1828;color:var(--ink);border-radius:7px;font:16px system-ui,sans-serif}
@@ -265,6 +268,13 @@ button:disabled{opacity:.55;cursor:not-allowed}
   <p>Real-world geography. Drag the globe to turn it.</p>
   <div class="row"><button id="project">Projection mode</button></div>
   <p>Projection mode hides the panel and fills the screen. Tap the top-left corner or press H or F to exit projection and show the panel.</p>
+  <div class="row"><button id="emailsettings" type="button">Email projection settings</button></div>
+  <details id="restore-panel"><summary>Restore projection settings</summary>
+    <p>Paste the restore link from your email. This also works in the downloaded offline globe.</p>
+    <textarea id="restore-input" aria-label="Projection settings restore link" placeholder="Paste restore link"></textarea>
+    <div class="row"><button id="restoresettings" type="button">Restore</button><button id="copysettings" type="button">Copy current restore link</button></div>
+  </details>
+  <p id="settings-status" role="status" aria-live="polite"></p>
   <div class="row">
     <button id="spin" aria-pressed="false">Spin</button>
     <button id="face">Face Louisiana</button>
@@ -1096,8 +1106,10 @@ const sun = new THREE.DirectionalLight(0xffffff, 0.75); sun.position.set(-3, 3, 
 const LA_RY = -(-92 + 90) * D, LA_RX = 43 * D;
 st.ry = LA_RY; st.rx = LA_RX;
 
+let projectionViewport=null;
 function resize() {
   const w = glc.clientWidth || innerWidth, h = glc.clientHeight || innerHeight, r = Math.min(w, h) / 2 * st.size / 100;
+  if(document.body.classList.contains('clean'))projectionViewport=[w,h];
   R.setSize(w, h, false);
   cam.left = -w / 2 / r; cam.right = w / 2 / r; cam.top = h / 2 / r; cam.bottom = -h / 2 / r; cam.updateProjectionMatrix();
 }
@@ -1245,6 +1257,7 @@ function exitFullscreen(){
 }
 function beginProjection(){
   document.body.classList.add('clean');
+  projectionViewport=[glc.clientWidth||innerWidth,glc.clientHeight||innerHeight];
   enterFullscreen();holdAwake();
   $('show').classList.add('hint');clearTimeout(cornerHintTimer);
   cornerHintTimer=setTimeout(()=>$('show').classList.remove('hint'),2200);
@@ -1259,9 +1272,104 @@ $('project').onclick=beginProjection;
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement && document.body.classList.contains('clean'))endProjection();});
 document.addEventListener('visibilitychange',()=>{if(document.body.classList.contains('clean'))holdAwake()});
 
+// Projection settings snapshots: portable, versioned and locally applied.
+// The URL fragment is not sent to GitHub or another server.
+const SETTINGS_PAGE='https://kevinkolb.github.io/kaos/2027/globe.html';
+const SETTINGS_NUMBERS={lw:[20,110],lx:[-80,80],ly:[-80,80],lr:[-30,30],size:[40,100],speed:[1,40],ry:[-Math.PI,Math.PI],rx:[-1.45,1.45],gulfLon:[-180,180],gulfLat:[-80,80]};
+const SETTINGS_FLAGS=['realistic','trace','blue','shade','grid','cutout','landNames','waterNames'];
+const settingsStatus=message=>$('settings-status').textContent=message;
+function projectionSnapshot(){
+  const snapshot={v:1};
+  for(const k of Object.keys(SETTINGS_NUMBERS)){
+    const v=k==='ry'?((st.ry+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI:st[k];
+    snapshot[k]=Math.round(v*1e8)/1e8;
+  }
+  for(const k of SETTINGS_FLAGS)snapshot[k]=!!st[k];
+  snapshot.labels=Object.fromEntries(Object.entries(st.labels).filter(([k,v])=>Object.hasOwn(LABEL_DEFAULTS,k)&&typeof v==='string').map(([k,v])=>[k,v.slice(0,75)]));
+  return snapshot;
+}
+function projectionToken(snapshot){
+  return btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(snapshot)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+}
+function projectionLink(snapshot){return SETTINGS_PAGE+'#projection='+projectionToken(snapshot);}
+function readProjectionToken(input){
+  const value=String(input).trim(),match=value.match(/#projection=([A-Za-z0-9_-]+)/);
+  const token=match?match[1]:value;
+  if(!/^[A-Za-z0-9_-]{10,16000}$/.test(token))throw Error('Invalid settings link');
+  const obj=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(token.replace(/-/g,'+').replace(/_/g,'/')),x=>x.charCodeAt(0))));
+  if(!obj||obj.v!==1)throw Error('Unsupported settings version');
+  const result={};
+  for(const [k,[min,max]] of Object.entries(SETTINGS_NUMBERS)){
+    if(!Number.isFinite(obj[k])||obj[k]<min-1e-7||obj[k]>max+1e-7)throw Error('Invalid setting '+k);
+    result[k]=Math.max(min,Math.min(max,obj[k]));
+  }
+  for(const k of SETTINGS_FLAGS){
+    if(typeof obj[k]!=='boolean')throw Error('Invalid setting '+k);
+    result[k]=obj[k];
+  }
+  result.labels=Object.fromEntries(Object.entries(obj.labels||{}).filter(([k,v])=>Object.hasOwn(LABEL_DEFAULTS,k)&&typeof v==='string').map(([k,v])=>[k,v.slice(0,75)]));
+  return {...result,geographyVersion:8,spin:false};
+}
+function captureProjection(){
+  tween=null;setSpin(false);save();return projectionSnapshot();
+}
+function projectionEmail(snapshot,viewport){
+  const yn=v=>v?'On':'Off';
+  const deg=v=>(v/D).toFixed(3)+'°';
+  const dims=viewport||[glc.clientWidth||innerWidth,glc.clientHeight||innerHeight];
+  const custom=Object.entries(snapshot.labels).map(([k,v])=>LABEL_DEFAULTS[k]+': '+v);
+  return [
+    'KAOS 2027 — saved globe projection setup',
+    new Date().toLocaleString(),
+    '',
+    'Projection viewport: '+dims[0]+' × '+dims[1]+' CSS pixels',
+    'Globe size: '+snapshot.size+'%',
+    'Globe rotation (yaw): '+deg(snapshot.ry),
+    'Globe tilt (pitch): '+deg(snapshot.rx),
+    'Louisiana cutout: '+yn(snapshot.cutout),
+    'Louisiana width: '+snapshot.lw+'%',
+    'Louisiana left/right: '+snapshot.lx+'%',
+    'Louisiana up/down: '+snapshot.ly+'%',
+    'Louisiana tilt: '+snapshot.lr+'°',
+    'Realistic: '+yn(snapshot.realistic),
+    'Trace: '+yn(snapshot.trace),
+    'Grid: '+yn(snapshot.grid||snapshot.trace),
+    'Country / land names: '+yn(snapshot.landNames),
+    'Water names: '+yn(snapshot.waterNames),
+    'Blue oceans: '+yn(snapshot.blue),
+    'Shading: '+yn(snapshot.shade),
+    'Spin: Off (saved alignment is fixed)',
+    'Gulf label: '+snapshot.gulfLon.toFixed(4)+'° longitude, '+snapshot.gulfLat.toFixed(4)+'° latitude',
+    ...custom.length?['','Custom labels:',...custom]:[],
+    '',
+    'RESTORE THIS EXACT SETUP:',
+    projectionLink(snapshot),
+    '',
+    'Offline: copy the restore link, open the downloaded globe, and paste it into Restore projection settings.',
+    'Use the same screen orientation and projector placement for the closest physical alignment.'
+  ].join('\n');
+}
+$('emailsettings').onclick=()=>{
+  const snapshot=captureProjection(),body=projectionEmail(snapshot,projectionViewport);
+  settingsStatus('Email draft requested. Add your recipient and send or save it in your mail app.');
+  location.href='mailto:?subject='+encodeURIComponent('KAOS 2027 — Projection settings')+'&body='+encodeURIComponent(body);
+};
+$('copysettings').onclick=async()=>{
+  const link=projectionLink(captureProjection());
+  $('restore-panel').open=true;$('restore-input').value=link;
+  try{await navigator.clipboard.writeText(link);settingsStatus('Restore link copied.');}
+  catch(e){$('restore-input').focus();$('restore-input').select();settingsStatus('Select and copy the restore link above.');}
+};
+$('restoresettings').onclick=()=>{
+  try{
+    const restored=readProjectionToken($('restore-input').value);
+    tween=null;Object.assign(st,restored);populateLabelEditor();apply();redraw();
+    settingsStatus('Projection alignment restored. Enter Projection mode when ready.');
+  }catch(e){settingsStatus('That restore link is not valid. Copy the full link from your email and try again.');}
+};
 // Offline Home Screen app (iPhone/Android) and a completely standalone HTML
 // export (desktop). Both use only same-origin, versioned local assets.
-const OFFLINE_CACHE = 'kaos-globe-2027-v8';
+const OFFLINE_CACHE = 'kaos-globe-2027-v9';
 const offlineStatus = message => $('offline-status').textContent=message;
 const isLocalFile = location.protocol === 'file:' || !!OFFLINE_STATE;
 const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
@@ -1343,6 +1451,13 @@ function start(data) {
   if(st.labels.Canada==='CANADA')delete st.labels.Canada;
   st.gulfLon=Number.isFinite(st.gulfLon)?wrapLon(st.gulfLon):DEFAULT_GULF_LON;
   st.gulfLat=Number.isFinite(st.gulfLat)?Math.max(-80,Math.min(80,st.gulfLat)):DEFAULT_GULF_LAT;
+  if(location.hash.startsWith('#projection=')){
+    try{
+      Object.assign(st,readProjectionToken(location.hash));save();
+      settingsStatus('Projection alignment restored from the email link.');
+      try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}
+    }catch(e){settingsStatus('This projection restore link is invalid.');}
+  }
   populateLabelEditor();
   if (matchMedia('(prefers-reduced-motion: reduce)').matches && !(data && 'spin' in data)) st.spin = false;
   const go = () => { draw(); map.needsUpdate = true; apply(); $('load')?.remove(); requestAnimationFrame(frame); };
