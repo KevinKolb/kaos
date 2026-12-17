@@ -1304,7 +1304,7 @@ function cartoonPaintFace(){
     }
   }
   const decorate=(id,x,y,k,fn)=>{const m=LAND_BY_ID[id],f=landScale(id)*landScale('@'+m.region),[cx,cy]=cartoonFacePoint(id,m.lon,m.lat);fn(cx+(x-cx)*f,cy+(y-cy)*f,k*Math.min(1.5,f));};
-  decorate('CAN',-.73,.47,.17,tree);decorate('CAN',-.63,.48,.145,tree);decorate('CAN',-.81,.43,.125,tree);
+  decorate('CAN',-.75,.55,.145,tree);decorate('CAN',-.65,.55,.125,tree);decorate('CAN',-.83,.50,.105,tree);
   function mountains(x,y,k){
     const q=(a,b)=>[x+a*k,y+b*k];
     line([q(-1,-.3),q(-.48,.65),q(-.15,.20),q(.36,.88),q(1,-.3)],ink,.010,'#568e71',true);
@@ -1342,12 +1342,12 @@ function cartoonPaintFace(){
     }else scaledText('Greenland','GRL',.20,.74,.075,-.08,.42);
     scaledText('Russia','RUS',.65,.47,.104,-.11,.40);
     scaledText('China','CHN',.67,-.18,.110,-.07,.40);
-    textKey('Mexico','MEX',-105,22,.060,-.10,.32);
+    textKey('Mexico','MEX',-105,25.5,.056,-.10,.23);
     if(Object.hasOwn(st.labels,'USA'))textKey('USA','USA',-108,41,.074,0,.45);
     // These are genuine postal abbreviations placed in their actual states.
     const south=new Set(['TX','AR','MS','AL','GA','FL']);
     for(const [code,lon,lat] of CARTOON_STATES)if(south.has(code)){
-      const anchors={TX:[-99,30],AR:[-92.5,33.5],MS:[-89.7,31.3],AL:[-86.8,31.6],GA:[-83.7,31.5],FL:[-81.4,27.5]};const [x,y]=cartoonFacePoint('USA',...anchors[code]);type(code,x,y,.053,0,.095,ink,'state');
+      const anchors={TX:[-99,30],AR:[-92.5,33.5],MS:[-89.7,31.3],AL:[-86.8,31.6],GA:[-83.7,31.5],FL:[-81.4,27.5]};const [x,y]=cartoonFacePoint('USA',...anchors[code]);const narrow=['MS','AL','GA'].includes(code);type(code,x,y,narrow?.042:.053,0,narrow?.053:.095,ink,'state');
     }
     if(!st.cutout){const [x,y]=cartoonFacePoint('USA',-92,30.6);type(labelText('Louisiana'),x,y,.042,0,.16);}
     // Other labels remain editable but only appear if there is space on the rear.
