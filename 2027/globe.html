@@ -314,7 +314,7 @@ button:disabled{opacity:.55;cursor:not-allowed}
       <button id="cartoon" aria-pressed="false">Cartoon</button>
       <button id="trace" aria-pressed="false" aria-label="Trace mode">Trace</button>
     </div>
-    <p id="photo-hint" class="hint" hidden>Reference photo: painted countries and labels are fixed; Louisiana can be shown or hidden.</p>
+    <p id="photo-hint" class="hint" hidden>Reference photo: painted countries and labels are fixed; Louisiana can be resized, moved or hidden.</p>
     <label for="size">Globe size <input id="size" type="range" min="40" max="100" value="96"><output id="sizev">96%</output></label>
     <div class="toggle-grid">
       <button id="countrylines" aria-pressed="true">Country / state lines</button>
@@ -1212,7 +1212,8 @@ function drawStateBorders(){
 const CARTOON_FACE_SIZE=2048;
 const knowsLandNames=()=>st.landNames;
 const cartoonPhotoTextures=new Map();
-function accurateCartoonUSA(p,source,showBoard){
+let cartoonPhotoLayers=null;
+function accurateCartoonUSA(p,source){
   const w=1536,h=1024;
   const photo=document.createElement('canvas');photo.width=w;photo.height=h;photo.getContext('2d').drawImage(source,0,0);
   const path=(ctx,pts)=>{ctx.beginPath();ctx.moveTo(...pts[0]);for(let i=1;i<pts.length;i++)ctx.lineTo(...pts[i]);ctx.closePath();};
@@ -1284,14 +1285,16 @@ function accurateCartoonUSA(p,source,showBoard){
   p.save();geoPath(p,usa);p.clip('evenodd');p.drawImage(green,0,0);p.restore();
   geoPath(p,usa);p.strokeStyle='#111a19';p.lineWidth=8;p.lineJoin='round';p.lineCap='round';p.stroke();
 
-  if(showBoard){
-    p.save();path(p,board);p.shadowColor='rgba(7,15,22,.70)';p.shadowBlur=15;p.shadowOffsetX=8;p.shadowOffsetY=12;p.fillStyle='#24182a';p.fill();p.shadowColor='transparent';path(p,board);p.clip();p.drawImage(photo,0,0);p.restore();
-  }
+  const layer=document.createElement('canvas');layer.width=w;layer.height=h;
+  const b=layer.getContext('2d');
+  b.save();path(b,board);b.shadowColor='rgba(7,15,22,.70)';b.shadowBlur=15;b.shadowOffsetX=8;b.shadowOffsetY=12;b.fillStyle='#24182a';b.fill();b.shadowColor='transparent';path(b,board);b.clip();b.drawImage(photo,0,0);b.restore();
+  return layer;
 }
 
 function referenceFrontPixels(){
   const source=document.createElement('canvas');source.width=1536;source.height=1024;
   const p=source.getContext('2d',{willReadFrequently:true});
+  if(!cartoonPhotoLayers){
   p.drawImage(cartoonPhoto,0,0,1536,1024);
   // Display-only mask of the prohibited fleur-de-lis, using the photograph's
   // own adjacent gold paint. The embedded source file remains byte-for-byte
@@ -1317,7 +1320,20 @@ function referenceFrontPixels(){
     for(let k=0;k<3;k++){const sampled=Math.min(255,original[src+k]+[5,18,2][k]);data[dst+k]=Math.round(original[dst+k]*(1-alpha)+sampled*alpha);}
   }
   p.putImageData(pixels,0,0);
-  accurateCartoonUSA(p,source,st.cutout);
+  const board=accurateCartoonUSA(p,source);
+  const background=document.createElement('canvas');background.width=1536;background.height=1024;
+  background.getContext('2d').drawImage(source,0,0);
+  cartoonPhotoLayers={background,board};
+  }else p.drawImage(cartoonPhotoLayers.background,0,0);
+  if(st.cutout){
+    // Keep the reference-photo dimensions at the existing 45% default.
+    // Transform only the extracted sign; the corrected USA and ocean stay fixed.
+    const factor=st.lw/45;
+    p.save();
+    p.translate(714+(st.lx-5)*1188/200,540+(st.ly+8)*1009/200);
+    p.rotate(st.lr*D);p.scale(factor,factor);p.translate(-714,-540);
+    p.drawImage(cartoonPhotoLayers.board,0,0);p.restore();
+  }
   const face=document.createElement('canvas'),S=CARTOON_FACE_SIZE;face.width=face.height=S;
   const f=face.getContext('2d',{willReadFrequently:true});f.imageSmoothingEnabled=true;f.imageSmoothingQuality='high';
   // Fit the photographed oval tightly inside the circular view of the globe.
@@ -1327,7 +1343,8 @@ function referenceFrontPixels(){
 }
 function cartoonFaceTexture(){
   if(!imageReady(cartoonPhoto))return false;
-  if(cartoonPhotoTextures.has(st.cutout)){c.putImageData(cartoonPhotoTextures.get(st.cutout),0,0);return true;}
+  const key=st.cutout?[st.lw,st.lx,st.ly,st.lr].join(','):'hidden';
+  if(cartoonPhotoTextures.has(key)){c.putImageData(cartoonPhotoTextures.get(key),0,0);return true;}
   const S=CARTOON_FACE_SIZE;
   const front=referenceFrontPixels();
   // Generate an unobtrusive rear surface from a directly sampled ocean
@@ -1354,7 +1371,8 @@ function cartoonFaceTexture(){
       dest[y*W+x]=source[py*S+px];
     }
   }
-  cartoonPhotoTextures.set(st.cutout,base);c.putImageData(base,0,0);return true;
+  // Limit full-size texture caching to the most recent slider setting.
+  cartoonPhotoTextures.clear();cartoonPhotoTextures.set(key,base);c.putImageData(base,0,0);return true;
 }
 function drawEarthLabels(){
   if(!knowsLandNames()||st.trace)return;
@@ -1712,7 +1730,7 @@ function syncLabelControls(){
   $('blue').disabled=st.trace||st.realistic||photo;$('shade').disabled=st.trace||st.realistic||photo;
   press('countrylines',photo||st.countryBorders);press('louisiana',st.cutout);press('landnames',knowsLandNames()&&!st.trace);press('waternames',st.waterNames&&!st.trace);
   $('countrylines').disabled=photo;$('louisiana').disabled=false;
-  $('cutbox').hidden=!st.cutout||photo;
+  $('cutbox').hidden=!st.cutout;
   $('label-section').hidden=st.trace||photo;
   $('gulf-controls').hidden=!st.waterNames||st.trace;
   $('landnames').disabled=st.trace||photo;$('waternames').disabled=st.trace||photo;
@@ -1904,7 +1922,7 @@ function projectionSummary(snapshot,viewport){
     'Louisiana tilt: '+snapshot.lr+'°',
     'Realistic: '+yn(snapshot.realistic),
     'Cartoon: '+yn(snapshot.cartoon),
-    ...(snapshot.cartoon&&!snapshot.trace?['Cartoon uses the reference photograph; land and label settings apply to other views. Louisiana visibility applies to Cartoon too.']:[]),
+    ...(snapshot.cartoon&&!snapshot.trace?['Cartoon uses the reference photograph; land and label settings apply to other views. Louisiana appearance settings apply to Cartoon too.']:[]),
     'Trace: '+yn(snapshot.trace),
     'Grid: '+yn(snapshot.grid||snapshot.trace),
     'Country / state lines: '+yn(snapshot.countryBorders),
