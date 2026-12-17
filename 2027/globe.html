@@ -314,7 +314,7 @@ button:disabled{opacity:.55;cursor:not-allowed}
       <button id="cartoon" aria-pressed="false">Cartoon</button>
       <button id="trace" aria-pressed="false" aria-label="Trace mode">Trace</button>
     </div>
-    <p id="photo-hint" class="hint" hidden>Reference photo: the painted countries, labels and Louisiana are fixed in the image.</p>
+    <p id="photo-hint" class="hint" hidden>Reference photo: painted countries and labels are fixed; Louisiana can be shown or hidden.</p>
     <label for="size">Globe size <input id="size" type="range" min="40" max="100" value="96"><output id="sizev">96%</output></label>
     <div class="toggle-grid">
       <button id="countrylines" aria-pressed="true">Country / state lines</button>
@@ -1211,7 +1211,7 @@ function drawStateBorders(){
 // rather than invented countries or a duplicated Louisiana.
 const CARTOON_FACE_SIZE=2048;
 const knowsLandNames=()=>st.landNames;
-let cartoonPhotoTexture=null;
+const cartoonPhotoTextures=new Map();
 function unifyPhotoUSA(pixels,original){
   // Work on the displayed photo only: remove painted state divisions and
   // abbreviations, retaining the outer coast, Canada border and raised cutout.
@@ -1275,6 +1275,106 @@ function unifyPhotoUSA(pixels,original){
   }
 }
 
+function shortenPhotoUSA(pixels){
+  // A local vertical remap of the lower USA and neighboring ocean. The
+  // photograph's upper hemisphere and raised Louisiana stays fixed.
+  const w=1536,h=1024,data=pixels.data,src=new Uint8ClampedArray(data);
+  // For each column, the remap starts below the board (or above Texas),
+  // peaks at the southern coast, and returns to the original photo at the rim.
+  const anchors=[[200,510],[245,520],[300,530],[345,545],[365,585],[380,665],[395,699],[450,700],[480,695],[510,700],[550,717],[580,719],[620,718],[650,738],[680,754],[710,766],[750,775],[790,790],[820,809],[860,840],[900,855]];
+  const interp=(points,x)=>{for(let j=1;j<points.length;j++)if(x<=points[j][0]){const a=points[j-1],b=points[j];return a[1]+(b[1]-a[1])*(x-a[0])/(b[0]-a[0]);}return points.at(-1)[1];};
+  const smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
+  const land=new Uint8Array(w*h),near=new Uint8Array(w*h);
+  for(let y=510;y<1010;y++)for(let x=200;x<900;x++){
+    const p=y*w+x,i=p*4;
+    if(src[i+1]>src[i]*1.10&&src[i+1]>src[i+2]*1.30&&src[i+1]>45)land[p]=1;
+  }
+  for(let y=510;y<1010;y++)for(let x=200;x<900;x++){
+    const p=y*w+x;let found=false;
+    for(let dy=-8;dy<=8&&!found;dy+=2)for(let dx=-8;dx<=8;dx+=2)if(land[p+dy*w+dx]){found=true;break;}
+    if(found)near[p]=1;
+  }
+  for(let x=200;x<900;x++){
+    const a=interp(anchors,x);
+    // Stay inside the image's actual globe edge, even on the western limb.
+    const rim=510+502*Math.sqrt(Math.max(0,1-Math.pow((x-745)/590,2)));
+    const b=Math.max(a+10,rim-10);
+    if(rim<=b+3)continue;
+    const strength=smooth((x-200)/45)*smooth((900-x)/78);
+    const shift=Math.min(79,(b-a)*.37)*strength;
+    if(shift<1)continue;
+    const mid=b-shift;
+    for(let y=Math.ceil(a);y<rim;y++){
+      let sy=y<mid?a+(y-a)*(b-a)/(mid-a):b+(y-mid)*(rim-b)/(rim-mid);
+      const j=Math.floor(sy),f=sy-j,i=(y*w+x)*4,k=(j*w+x)*4;
+      if(near[j*w+x]){
+        for(let c=0;c<3;c++)data[i+c]=Math.round(src[k+c]*(1-f)+src[k+w*4+c]*f);
+      }else if(near[y*w+x]){
+        // Cover exposed land with actual nearby ocean, never stretching the
+        // narrow strip by the globe rim into long vertical streaks.
+        let sample=k;
+        if(src[k+2]<src[k+1]*1.08||src[k+2]<50||sy>rim-13){
+          const tx=925+Math.abs((x-200)%120-60),ty=850+Math.abs((y-510)%90-45);sample=(ty*w+tx)*4;
+        }
+        for(let c=0;c<3;c++)data[i+c]=src[sample+c];
+      }
+    }
+  }
+}
+function hidePhotoLouisiana(pixels,original){
+  // Reconstruct only the occluded area for the optional board-hidden view.
+  // Since the photo does not contain those pixels, the coast is illustrative.
+  const w=1536,h=1024,data=pixels.data;
+  const area=[[451,253],[730,277],[754,303],[760,343],[732,392],[712,434],[888,442],[912,457],[925,512],[948,545],[955,590],[925,614],[872,615],[863,644],[896,650],[978,605],[1010,603],[1027,637],[1007,675],[1031,699],[1048,732],[1048,767],[1026,798],[1000,825],[963,839],[925,817],[883,817],[845,807],[812,817],[779,806],[740,808],[704,805],[665,787],[620,772],[578,763],[545,754],[501,745],[460,741],[390,732],[379,688],[388,630],[410,580],[435,535],[450,492],[449,443],[421,419],[408,391],[407,363],[417,312]];
+  const east=[[932,485],[930,506],[918,514],[916,542],[899,555],[891,580],[870,593],[862,621],[843,636],[837,655],[823,673],[811,699],[808,720],[800,745],[803,766],[797,786],[800,817]];
+  const north=[[375,273],[408,282],[480,290],[548,301],[611,312],[669,325],[706,337],[754,347]];
+  function inside(poly,x,y){let hit=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[i],b=poly[j];if((a[1]>y)!=(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])hit=!hit;}return hit;}
+  function interpolate(poly,v,axis){for(let j=1;j<poly.length;j++)if(v<=poly[j][axis]){const a=poly[j-1],b=poly[j];return a[1-axis]+(b[1-axis]-a[1-axis])*(v-a[axis])/(b[axis]-a[axis]);}return poly.at(-1)[1-axis];}
+  const mirror=(x,n)=>{x=((x%(n*2))+n*2)%(n*2);return x<n?x:n*2-1-x;};
+  for(let y=230;y<870;y++)for(let x=350;x<1080;x++){
+    let opacity=1;
+    if(!inside(area,x,y)){
+      let d2=1e9;
+      for(let j=0;j<area.length;j++){
+        const a=area[j],b=area[(j+1)%area.length],dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(y-a[1])*dy)/(dx*dx+dy*dy)));
+        d2=Math.min(d2,(x-a[0]-t*dx)**2+(y-a[1]-t*dy)**2);
+      }
+      const d=Math.sqrt(d2);if(d>25)continue;opacity=Math.min(1,(25-d)/10);
+    }
+    const i=(y*w+x)*4,old=[data[i],data[i+1],data[i+2]];
+    const n=interpolate(north,x,0),e=interpolate(east,y,1);
+    const r=original[i],g=original[i+1],b=original[i+2];
+    const realOcean=b>g*1.10&&g>r*1.38&&g>43;
+    if(y<350&&x>730&&realOcean)continue;
+    const isCanada=x<766&&y<n-4,isBorder=x<766&&Math.abs(y-n)<=4;
+    const coast=y>481&&Math.abs(x-e)<=5;
+    const land=(y<=481&&!(x>=766&&y<350))||x<e-5&&y>=350;
+    if(isBorder||coast){data[i]=16;data[i+1]=23;data[i+2]=19;}
+    else if(isCanada){
+
+      const sx=525+mirror(x+Math.floor(y*.19),43),sy=222+mirror(y+Math.floor(x*.13),25),k=(sy*w+sx)*4;
+      // Canada's own orange palette, sampled away from its lettering.
+      const t=Math.max(-30,Math.min(30,(original[k]+original[k+1]+original[k+2])/3-125));
+      data[i]=Math.min(255,234+t*.25);data[i+1]=128+t*.6;data[i+2]=42+t*.35;
+    }else if(land){
+      const sx=341+mirror(x+Math.floor(y*.3),33),sy=289+mirror(y+Math.floor(x*.11),40),k=(sy*w+sx)*4;
+      const t=Math.max(-20,Math.min(25,(original[k]+original[k+1]+original[k+2])/3-125));
+      const k2=((289+mirror(y*2+x,40))*w+341+mirror(x*2-y,33))*4;
+      const t2=Math.max(-20,Math.min(25,(original[k2]+original[k2+1]+original[k2+2])/3-125));
+      const light=8*Math.sin((x-220)/170)-7*Math.cos(y/93)+5*Math.sin(y/27+x/53);
+      const shade=t*.62+t2*.23+light;
+      data[i]=116+shade*.9;data[i+1]=157+shade;data[i+2]=61+shade*.7;
+    }else{
+      if(realOcean)continue;
+      const sx=Math.max(1035,Math.min(1155,Math.round(1035+(x-800)*.42))),sy=Math.max(828,Math.min(950,Math.round(828+(y-480)*.31))),k=(sy*w+sx)*4;
+      const k2=((849+mirror(y*2+x,91))*w+889+mirror(x*2-y,127))*4;
+      const brightness=Math.max(.94,Math.min(1.17,1+(790-y)/700));
+      for(let c=0;c<3;c++)data[i+c]=Math.min(255,(original[k+c]*.87+original[k2+c]*.13)*brightness);
+    }
+    for(let c=0;c<3;c++)data[i+c]=Math.round(old[c]*(1-opacity)+data[i+c]*opacity);
+  }
+}
+
 function referenceFrontPixels(){
   const source=document.createElement('canvas');source.width=1536;source.height=1024;
   const p=source.getContext('2d',{willReadFrequently:true});
@@ -1303,6 +1403,8 @@ function referenceFrontPixels(){
     for(let k=0;k<3;k++){const sampled=Math.min(255,original[src+k]+[5,18,2][k]);data[dst+k]=Math.round(original[dst+k]*(1-alpha)+sampled*alpha);}
   }
   unifyPhotoUSA(pixels,original);
+  if(!st.cutout)hidePhotoLouisiana(pixels,original);
+  shortenPhotoUSA(pixels);
   p.putImageData(pixels,0,0);
   const face=document.createElement('canvas'),S=CARTOON_FACE_SIZE;face.width=face.height=S;
   const f=face.getContext('2d',{willReadFrequently:true});f.imageSmoothingEnabled=true;f.imageSmoothingQuality='high';
@@ -1313,7 +1415,7 @@ function referenceFrontPixels(){
 }
 function cartoonFaceTexture(){
   if(!imageReady(cartoonPhoto))return false;
-  if(cartoonPhotoTexture){c.putImageData(cartoonPhotoTexture,0,0);return true;}
+  if(cartoonPhotoTextures.has(st.cutout)){c.putImageData(cartoonPhotoTextures.get(st.cutout),0,0);return true;}
   const S=CARTOON_FACE_SIZE;
   const front=referenceFrontPixels();
   // Generate an unobtrusive rear surface from a directly sampled ocean
@@ -1340,7 +1442,7 @@ function cartoonFaceTexture(){
       dest[y*W+x]=source[py*S+px];
     }
   }
-  cartoonPhotoTexture=base;c.putImageData(base,0,0);return true;
+  cartoonPhotoTextures.set(st.cutout,base);c.putImageData(base,0,0);return true;
 }
 function drawEarthLabels(){
   if(!knowsLandNames()||st.trace)return;
@@ -1696,8 +1798,8 @@ function syncLabelControls(){
   const photo=isCartoon();$('photo-hint').hidden=!photo;
   $('map-options').hidden=st.trace||st.realistic||photo;
   $('blue').disabled=st.trace||st.realistic||photo;$('shade').disabled=st.trace||st.realistic||photo;
-  press('countrylines',photo||st.countryBorders);press('louisiana',photo||st.cutout);press('landnames',knowsLandNames()&&!st.trace);press('waternames',st.waterNames&&!st.trace);
-  $('countrylines').disabled=photo;$('louisiana').disabled=photo;
+  press('countrylines',photo||st.countryBorders);press('louisiana',st.cutout);press('landnames',knowsLandNames()&&!st.trace);press('waternames',st.waterNames&&!st.trace);
+  $('countrylines').disabled=photo;$('louisiana').disabled=false;
   $('cutbox').hidden=!st.cutout||photo;
   $('label-section').hidden=st.trace||photo;
   $('gulf-controls').hidden=!st.waterNames||st.trace;
@@ -1890,7 +1992,7 @@ function projectionSummary(snapshot,viewport){
     'Louisiana tilt: '+snapshot.lr+'°',
     'Realistic: '+yn(snapshot.realistic),
     'Cartoon: '+yn(snapshot.cartoon),
-    ...(snapshot.cartoon&&!snapshot.trace?['Cartoon uses the fixed reference photograph; land, label and Louisiana cutout settings apply to other views.']:[]),
+    ...(snapshot.cartoon&&!snapshot.trace?['Cartoon uses the reference photograph; land and label settings apply to other views. Louisiana visibility applies to Cartoon too.']:[]),
     'Trace: '+yn(snapshot.trace),
     'Grid: '+yn(snapshot.grid||snapshot.trace),
     'Country / state lines: '+yn(snapshot.countryBorders),
