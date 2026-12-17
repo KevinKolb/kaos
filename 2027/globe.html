@@ -1212,6 +1212,69 @@ function drawStateBorders(){
 const CARTOON_FACE_SIZE=2048;
 const knowsLandNames=()=>st.landNames;
 let cartoonPhotoTexture=null;
+function unifyPhotoUSA(pixels,original){
+  // Work on the displayed photo only: remove painted state divisions and
+  // abbreviations, retaining the outer coast, Canada border and raised cutout.
+  const w=1536,h=1024,data=pixels.data;
+  const zones=[
+    [[259,246],[452,272],[468,305],[433,371],[455,430],[454,503],[428,555],[403,594],[345,610],[292,578],[247,570],[208,528],[190,454],[214,387],[229,322]],
+    [[751,334],[790,338],[843,350],[879,346],[924,361],[958,366],[986,383],[979,419],[963,450],[946,481],[928,510],[905,522],[898,477],[865,451],[703,442],[713,410]],
+    [[242,551],[282,565],[340,584],[399,591],[414,615],[399,664],[397,689],[458,672],[501,670],[553,687],[604,690],[634,722],[704,731],[758,747],[811,763],[805,816],[813,875],[821,913],[810,949],[787,978],[752,985],[711,941],[702,898],[695,846],[675,826],[623,812],[568,817],[515,811],[467,823],[431,834],[409,808],[381,784],[359,752],[349,710],[366,790],[306,790],[285,753],[261,712],[232,648],[229,592]]
+  ];
+  function contains(poly,x,y){
+    let inside=false;
+    for(let i=0,j=poly.length-1;i<poly.length;j=i++){
+      const a=poly[i],b=poly[j];
+      if(((a[1]>y)!=(b[1]>y))&&(x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0]))inside=!inside;
+    }return inside;
+  }
+  const top=[[395,696],[450,690],[480,685],[510,690],[550,707],[580,710],[620,709],[650,728],[680,744],[710,756],[750,765],[790,770],[820,780]];
+  function shadowTop(x){for(let j=1;j<top.length;j++)if(x<=top[j][0]){const a=top[j-1],b=top[j];return a[1]+(b[1]-a[1])*(x-a[0])/(b[0]-a[0]);}return 780;}
+  const mask=new Uint8Array(w*h),zone=new Uint8Array(w*h);
+  for(let y=245;y<990;y++)for(let x=190;x<990;x++){
+    let z=0;for(let j=0;j<zones.length;j++)if(contains(zones[j],x,y))z=j+1;
+    if(!z||(z===3&&x>=395&&y<shadowTop(x)))continue;const p=y*w+x,i=p*4,r=original[i],g=original[i+1],b=original[i+2];
+    zone[p]=z;
+    if(z<3?(g>60&&g>r*.98&&g>b*1.32):(Math.max(r,g)>39&&Math.max(r,g)>b*1.13&&r+g>b*1.25&&!(b>g*.93&&r<g*1.25)))mask[p]=1;
+  }
+  // Bridge only ink enclosed by land on opposing sides, leaving the
+  // black coastline, water, and the shadow of the Louisiana sign alone.
+  const clean=new Uint8Array(mask);
+  const dirs=[[1,0],[0,1],[1,1],[1,-1]];
+  for(let y=245;y<985;y++)for(let x=190;x<990;x++){
+    const p=y*w+x;if(!zone[p]||mask[p])continue;
+    const z=zone[p],limit=z===3?17:10;
+    let pairs=0;
+    for(const [dx,dy] of dirs){
+      let a=0,b=0;
+      for(let j=1;j<=limit;j++){
+        if(!a&&mask[p+j*(dy*w+dx)])a=j;
+        if(!b&&mask[p-j*(dy*w+dx)])b=j;
+      }
+      if(a&&b&&a+b<=limit+4)pairs++;
+    }
+    const i=p*4,r=original[i],g=original[i+1],b=original[i+2];
+    if(pairs&&(Math.max(r,g,b)<110||pairs>=2)&&!(b>g*1.17&&b>r*1.15&&b>65))clean[p]=1;
+  }
+  // Apply a single painted green palette, using a small sample of the original
+  // green brushwork for texture even where black lettering previously sat.
+  const mirror=(x,n)=>{x=((x%(n*2))+n*2)%(n*2);return x<n?x:n*2-1-x;};
+  for(let y=245;y<985;y++)for(let x=190;x<990;x++){
+    const p=y*w+x;if(!clean[p])continue;
+    const i=p*4,z=zone[p];
+    const sx=341+mirror(x+Math.floor(y*.3),33),sy=289+mirror(y+Math.floor(x*.11),40);
+    const src=(sy*w+sx)*4;
+    let t=(original[src]+original[src+1]+original[src+2])/3-125;
+    t=Math.max(-20,Math.min(25,t));
+    const light=8*Math.sin((x-220)/170)-7*Math.cos(y/93)+5*Math.sin(y/27+x/53);
+    const shadow=z===3&&x>=395?Math.max(0,1-(y-shadowTop(x))/52)*Math.min(1,(x-395)/28):0;
+    const src2=((289+mirror(y*2+x,40))*w+341+mirror(x*2-y,33))*4;
+    const t2=Math.max(-20,Math.min(25,(original[src2]+original[src2+1]+original[src2+2])/3-125));
+    const shade=t*.62+t2*.23+light-79*shadow;
+    data[i]=Math.round(116+shade*.9);data[i+1]=Math.round(157+shade);data[i+2]=Math.round(61+shade*.7);
+  }
+}
+
 function referenceFrontPixels(){
   const source=document.createElement('canvas');source.width=1536;source.height=1024;
   const p=source.getContext('2d',{willReadFrequently:true});
@@ -1239,6 +1302,7 @@ function referenceFrontPixels(){
     const src=((307+y-542)*w+(502+x-643))*4,dst=(y*w+x)*4;
     for(let k=0;k<3;k++){const sampled=Math.min(255,original[src+k]+[5,18,2][k]);data[dst+k]=Math.round(original[dst+k]*(1-alpha)+sampled*alpha);}
   }
+  unifyPhotoUSA(pixels,original);
   p.putImageData(pixels,0,0);
   const face=document.createElement('canvas'),S=CARTOON_FACE_SIZE;face.width=face.height=S;
   const f=face.getContext('2d',{willReadFrequently:true});f.imageSmoothingEnabled=true;f.imageSmoothingQuality='high';
