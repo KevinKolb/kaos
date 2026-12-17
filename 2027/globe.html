@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Louisiana-centric globe</title>
+<meta name="claude:search" content="A spinning cartoon 3D globe where Louisiana is the largest landmass on Earth, sitting big in the lower middle of the globe, with the Gulf of America, a misplaced Greenland, a Texas-shaped Texas, a stars-and-stripes Gulf of America label, Brazil, a spaceport rocket and other gags. Drag to turn it, toggle a black-and-white trace mode, and hide the controls to project it full screen onto a physical globe. A cutout mode draws a flat Louisiana to line up with a separate wooden cutout. A satirical parade-float prop map.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--gold:#f5c518;--green:#2fb36b;--ink:#f6f1e3;--panel:#16131f}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#000;color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#gl:active{cursor:grabbing}
+[hidden]{display:none!important}
+#ui{position:fixed;top:12px;left:12px;width:min(300px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow:auto;background:var(--panel);border:2px solid var(--gold);border-radius:14px;padding:14px;z-index:3}
+h1{font:28px/1.05 "Lilita One","Arial Black",sans-serif;margin:0 0 4px;color:var(--gold);letter-spacing:.5px}
+p{margin:0 0 10px;font-size:13px;opacity:.85}
+.row{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+button{font:600 14px system-ui,sans-serif;min-height:40px;padding:8px 12px;border-radius:10px;border:2px solid #3b3550;background:#262036;color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--gold)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+button[aria-pressed=true]{background:var(--gold);color:#16131f;border-color:var(--gold)}
+#face{background:var(--green);border-color:var(--green);color:#fff}
+label{display:grid;grid-template-columns:5.2em minmax(0,1fr) 3.2em;align-items:center;gap:8px;font-size:13px;margin-bottom:6px}
+input[type=range]{width:100%;accent-color:var(--gold);height:28px}
+output{text-align:right;font-variant-numeric:tabular-nums}
+kbd{font:12px ui-monospace,monospace;background:#262036;border:1px solid #3b3550;border-radius:4px;padding:0 4px}
+#show{position:fixed;top:0;left:0;z-index:4;opacity:0;transition:opacity .2s}
+#show:hover,#show:focus-visible{opacity:1}
+body.clean #ui{display:none}
+body.clean #gl{cursor:none}
+body:not(.clean) #show{display:none}
+#flat{position:fixed;inset:0;z-index:5;background:#000d;display:none;place-items:center;padding:16px}
+#flat.on{display:grid}
+#flat canvas{width:min(100%,calc((100vh - 90px) * 2));height:auto;border:2px solid var(--gold);border-radius:6px}
+#flat button{margin-top:10px}
+#load{position:fixed;inset:0;display:grid;place-items:center;font:24px "Lilita One",sans-serif;color:var(--gold);z-index:2;pointer-events:none}
+@media (prefers-reduced-motion:reduce){#show{transition:none}}
+</style>
+</head>
+<body>
+<div id="load">Drawing the world, Louisiana first…</div>
+<canvas id="gl" aria-label="Cartoon globe. Drag to rotate."></canvas>
+
+<div id="ui">
+  <h1>K.A.O.S. world</h1>
+  <p>Louisiana is the biggest country on Earth. Drag the globe to turn it.</p>
+  <div class="row">
+    <button id="spin" aria-pressed="false">Spin</button>
+    <button id="face">Face Louisiana</button>
+  </div>
+  <div class="row">
+    <button id="trace" aria-pressed="false">Trace mode</button>
+    <button id="shade" aria-pressed="false">Shading</button>
+    <button id="blue" aria-pressed="false">Blue oceans</button>
+    <button id="grid" aria-pressed="true">Grid lines</button>
+  </div>
+  <div class="row"><button id="cut" aria-pressed="false">Louisiana cutout mode</button></div>
+  <div id="cutbox" hidden>
+    <p>A flat, true-shape Louisiana to line up with the wooden cutout. It's mounted on the globe, so it turns with it.</p>
+    <label for="lw">LA width <input id="lw" type="range" min="20" max="110" value="45"><output id="lwv">45%</output></label>
+    <label for="lx">Left/right <input id="lx" type="range" min="-80" max="80" value="5"><output id="lxv">5%</output></label>
+    <label for="ly">Up/down <input id="ly" type="range" min="-80" max="80" value="-8"><output id="lyv">-8%</output></label>
+    <label for="lr">Tilt <input id="lr" type="range" min="-30" max="30" value="0"><output id="lrv">0°</output></label>
+    <div class="row"><button id="cutreset">Reset Louisiana fit</button></div>
+  </div>
+  <label for="speed">Spin speed <input id="speed" type="range" min="1" max="40" value="8"><output id="speedv">8°/s</output></label>
+  <label for="size">Globe size <input id="size" type="range" min="40" max="100" value="96"><output id="sizev">96%</output></label>
+  <div class="row">
+    <button id="flatbtn">Flat map</button>
+    <button id="fs">Full screen</button>
+    <button id="hide">Hide controls</button>
+  </div>
+  <p><kbd>H</kbd> hide controls · <kbd>F</kbd> full screen · <kbd>Space</kbd> spin · <kbd>L</kbd> Louisiana · <kbd>T</kbd> trace · <kbd>B</kbd> blue oceans · <kbd>C</kbd> cutout · arrow keys nudge</p>
+</div>
+<button id="show">Show controls</button>
+<div id="flat"><div style="text-align:center"><div id="flathold"></div><button id="flatclose">Back to the globe</button></div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+const W = 4096, H = 2048, D = Math.PI / 180;
+const FONT = '"Lilita One","Arial Black",sans-serif';
+const tex = document.createElement('canvas'); tex.width = W; tex.height = H;
+let c = tex.getContext('2d');
+let ov = null; // when set, drawing goes to the flat Louisiana cutout layer instead of the globe map
+
+const st = { spin: false, speed: 8, size: 96, trace: false, blue: false, cutout: false, lw: 45, lx: 5, ly: -8, lr: 0, shade: false, grid: true, ry: 0, rx: 0 };
+
+// lon/lat -> texture pixels (equirectangular)
+// Magnify everything around Louisiana (like a lens on the globe), squeezing the rest of the world toward the back.
+let MAG = 0.38; const REACH = 62 * D, C0 = [-95 * D, 30 * D];
+const vec = (lo, la) => [Math.cos(la) * Math.cos(lo), Math.cos(la) * Math.sin(lo), Math.sin(la)];
+const CV = vec(C0[0], C0[1]);
+function warp(lon, lat) {
+  if (Math.abs(lat) >= 89.5) return [lon, lat];
+  const p = vec(lon * D, lat * D), cd = Math.max(-1, Math.min(1, p[0] * CV[0] + p[1] * CV[1] + p[2] * CV[2])), th = Math.acos(cd);
+  if (th < 1e-6 || th >= REACH) return [lon, lat];
+  const t2 = th + MAG * REACH / Math.PI * Math.sin(Math.PI * th / REACH), sn = Math.sin(th);
+  const q = [0, 1, 2].map(i => CV[i] * Math.cos(t2) + (p[i] - CV[i] * cd) / sn * Math.sin(t2));
+  return [Math.atan2(q[1], q[0]) / D, Math.asin(Math.max(-1, Math.min(1, q[2]))) / D];
+}
+const P = (lon, lat) => { if (ov) return ov.xy(lon, lat); const [a, b] = warp(lon, lat); return [(a + 180) / 360 * W, (90 - b) / 180 * H]; };
+const Pr = (lon, lat) => [(lon + 180) / 360 * W, (90 - lat) / 180 * H]; // no lens (polar caps)
+const latAt = y => 90 - y / H * 180;
+// real Louisiana lon/lat -> inflated cartoon Louisiana
+const T = (lon, lat) => [-95 + (lon + 91.5) * 17, 30 + (lat - 31) * 13];
+
+let pal;
+const PAL = {
+  color: { ocean: '#ffffff', wave: null, grid: 'rgba(29,26,43,.12)', line: '#1d1a2b', text: '#1d1a2b', halo: '#fff', river: '#2f7fe0', ghost: '#1d1a2b' },
+  trace: { ocean: '#000', wave: null, grid: 'rgba(255,255,255,.25)', line: '#fff', text: '#fff', halo: '#000', river: '#000', ghost: '#fff' }
+};
+const F = col => st.trace ? '#000' : col;
+
+function curve(p, closed = true) {
+  const n = p.length, g = i => closed ? p[(i + n) % n] : p[Math.max(0, Math.min(n - 1, i))];
+  c.beginPath(); c.moveTo(p[0][0], p[0][1]);
+  for (let i = 0; i < (closed ? n : n - 1); i++) {
+    const a = g(i - 1), b = g(i), d = g(i + 1), e = g(i + 2);
+    c.bezierCurveTo(b[0] + (d[0] - a[0]) / 6, b[1] + (d[1] - a[1]) / 6, d[0] - (e[0] - b[0]) / 6, d[1] - (e[1] - b[1]) / 6, d[0], d[1]);
+  }
+  if (closed) c.closePath();
+}
+function poly(p, closed = true) { c.beginPath(); p.forEach((q, i) => i ? c.lineTo(q[0], q[1]) : c.moveTo(q[0], q[1])); if (closed) c.closePath(); }
+
+function dense(pts) { // add points along long straight edges so the lens bends them smoothly
+  const out = [];
+  pts.forEach((a, i) => { const b = pts[(i + 1) % pts.length], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 2);
+    for (let j = 0; j < n; j++) out.push([a[0] + (b[0] - a[0]) * j / n, a[1] + (b[1] - a[1]) * j / n]); });
+  return out;
+}
+function land(pts, col, o = {}) {
+  const px = (o.straight ? dense(pts) : pts).map(q => P(q[0], q[1]));
+  o.straight ? poly(px) : curve(px);
+  c.fillStyle = F(col); c.fill();
+  c.lineJoin = 'round'; c.lineCap = 'round'; c.lineWidth = (o.w || 9) * (ov ? ov.s : 1); c.strokeStyle = pal.line; c.stroke();
+}
+
+// run fn at a lon/lat with horizontal squash undone so drawings look right on the sphere
+function at(lon, lat, fn) {
+  const [x, y] = P(lon, lat), k = ov ? 1 : 1 / Math.max(Math.cos(latAt(y) * D), 0.3);
+  c.save(); c.translate(x, y); if (ov) { c.rotate(ov.rot); c.scale(ov.s, ov.s); } else c.scale(k, 1); fn(); c.restore();
+}
+
+function label(text, lon, lat, size, o = {}) {
+  at(lon, lat, () => {
+    if (o.rot) c.rotate(o.rot);
+    c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
+    const k = ov ? 1 : 1 / Math.max(Math.cos(latAt(P(lon, lat)[1]) * D), 0.3);
+    const put = (t, s, y, col) => {
+      c.font = `${s}px ${FONT}`;
+      if (o.fit && y === 0) { const fitPx = o.fit / 360 * W, w = c.measureText(t).width * k; if (w > fitPx) { s = s * fitPx / w; c.font = `${s}px ${FONT}`; size = s; } } c.lineWidth = Math.max(5, s * 0.24); c.strokeStyle = pal.halo; c.strokeText(t, 0, y);
+      if (o.flag && y === 0 && !st.trace) return flagFill(t, s);
+      c.fillStyle = st.trace ? pal.text : (col || pal.text); c.fillText(t, 0, y);
+    };
+    size = Math.max(size, 24); put(text, size, 0, o.color);
+    if (o.sub) [].concat(o.sub).forEach((t, i) => put(t, Math.max(22, size * 0.45), size * 0.74 + i * Math.max(25, size * 0.48), o.subColor));
+  });
+}
+
+// lettering filled with stars and stripes (halo already drawn by label)
+function flagFill(t, s) {
+  const w = Math.ceil(c.measureText(t).width) + 8, h = Math.ceil(s * 1.1), oc = document.createElement('canvas');
+  oc.width = w; oc.height = h; const o = oc.getContext('2d'), sh = h / 7;
+  for (let i = 0; i < 7; i++) { o.fillStyle = i % 2 ? '#ffffff' : '#c8102e'; o.fillRect(0, i * sh, w, sh + 1); }
+  const cw = w * 0.36, ch = sh * 4; o.fillStyle = '#0a3161'; o.fillRect(0, 0, cw, ch);
+  o.fillStyle = '#fff'; const rr = Math.max(2.5, ch / 9);
+  for (let r = 0; r < 3; r++) for (let x = rr * 1.6 + (r % 2) * rr * 1.6; x < cw - rr; x += rr * 3.2) {
+    const y = ch * (r + 0.75) / 3.3; o.beginPath();
+    for (let j = 0; j < 10; j++) { const a = -Math.PI / 2 + j * Math.PI / 5, q = j % 2 ? rr * 0.42 : rr; o.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); }
+    o.closePath(); o.fill();
+  }
+  o.globalCompositeOperation = 'destination-in'; o.font = c.font; o.textAlign = 'center'; o.textBaseline = 'middle'; o.fillText(t, w / 2, h / 2);
+  c.drawImage(oc, -w / 2, -h / 2);
+  c.lineWidth = Math.max(2, s * 0.05); c.strokeStyle = '#0a3161'; c.strokeText(t, 0, 0);
+}
+
+function stroke(w) { c.lineWidth = w; c.strokeStyle = pal.line; c.lineJoin = 'round'; c.stroke(); }
+
+function rocket(lon, lat, s, ang = 0, flame = true) {
+  at(lon, lat, () => {
+    c.rotate(ang); c.scale(s / 100, s / 100);
+    if (flame) { c.beginPath(); c.moveTo(-15, 40); c.quadraticCurveTo(-8, 70, 0, 100); c.quadraticCurveTo(8, 70, 15, 40); c.closePath(); c.fillStyle = F('#ff8a1f'); c.fill(); stroke(6);
+      c.beginPath(); c.moveTo(-7, 42); c.quadraticCurveTo(0, 62, 0, 74); c.quadraticCurveTo(0, 62, 7, 42); c.fillStyle = F('#ffe14d'); c.fill(); }
+    for (const sx of [-1, 1]) { c.beginPath(); c.moveTo(sx * 17, 8); c.lineTo(sx * 38, 46); c.lineTo(sx * 15, 38); c.closePath(); c.fillStyle = F('#e2384d'); c.fill(); stroke(6); }
+    c.beginPath(); c.moveTo(0, -62); c.bezierCurveTo(28, -36, 24, 18, 17, 42); c.lineTo(-17, 42); c.bezierCurveTo(-24, 18, -28, -36, 0, -62); c.closePath();
+    c.fillStyle = F('#ffffff'); c.fill(); stroke(7);
+    c.beginPath(); c.moveTo(0, -62); c.bezierCurveTo(14, -50, 20, -40, 22, -30); c.lineTo(-22, -30); c.bezierCurveTo(-20, -40, -14, -50, 0, -62); c.fillStyle = F('#e2384d'); c.fill(); stroke(6);
+    c.beginPath(); c.arc(0, -6, 10, 0, 7); c.fillStyle = F('#58c4ff'); c.fill(); stroke(5);
+  });
+}
+
+function star(lon, lat, r, col) {
+  at(lon, lat, () => {
+    c.beginPath();
+    for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.45 : r; c.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); }
+    c.closePath(); c.fillStyle = F(col); c.fill(); stroke(5);
+  });
+}
+function dot(lon, lat, r = 9) { at(lon, lat, () => { c.beginPath(); c.arc(0, 0, r, 0, 7); c.fillStyle = F('#e2384d'); c.fill(); stroke(4); }); }
+
+function billboard(lon, lat, s) {
+  at(lon, lat, () => {
+    c.scale(s / 100, s / 100);
+    for (const x of [-30, 30]) { c.beginPath(); c.rect(x - 5, 0, 10, 60); c.fillStyle = F('#8a6a4a'); c.fill(); stroke(5); }
+    c.beginPath(); c.rect(-80, -55, 160, 62); c.fillStyle = F('#fff7d6'); c.fill(); stroke(7);
+    c.fillStyle = st.trace ? '#fff' : '#e2384d'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.font = `30px ${FONT}`; c.fillText('COME HOME!', 0, -32);
+    c.fillStyle = st.trace ? '#fff' : '#1d1a2b'; c.font = `17px ${FONT}`; c.fillText('LOVE, LOUISIANA', 0, -8);
+  });
+}
+
+function pothole(lon, lat, s) {
+  at(lon, lat, () => {
+    c.scale(s / 100, s / 100);
+    c.beginPath(); c.ellipse(0, 0, 70, 34, 0, 0, 7); c.fillStyle = F('#3a2f2a'); c.fill(); stroke(7);
+    c.beginPath(); c.ellipse(0, 6, 50, 20, 0, 0, 7); c.fillStyle = F('#120d0b'); c.fill();
+    c.beginPath(); for (const [a, b, d, e] of [[-70, 0, -100, -14], [70, 0, 102, 12], [10, -34, 24, -56], [-20, 34, -34, 54]]) { c.moveTo(a, b); c.lineTo(d, e); } stroke(6);
+  });
+}
+
+function beads(lon, lat, s) {
+  at(lon, lat, () => {
+    c.scale(s / 100, s / 100);
+    const cols = ['#7b3fbf', '#2fb36b', '#f5c518'];
+    for (let i = 0; i < 18; i++) { const a = Math.PI * 0.1 + i / 17 * Math.PI * 0.8; c.beginPath(); c.arc(Math.cos(a) * 70, Math.sin(a) * 70 - 30, 10, 0, 7); c.fillStyle = F(cols[i % 3]); c.fill(); stroke(3); }
+  });
+}
+
+function splash(lon, lat, s) {
+  at(lon, lat, () => {
+    c.scale(s / 100, s / 100);
+    c.beginPath(); c.ellipse(0, 20, 80, 20, 0, 0, 7); c.fillStyle = F('#dff8ff'); c.fill(); stroke(5);
+    c.beginPath(); for (const [x, y] of [[-60, -20], [-30, -45], [30, -45], [60, -20], [0, -55]]) { c.moveTo(x * 0.4, 10); c.lineTo(x, y); } stroke(7);
+  });
+}
+
+function lake(lon, lat, rx, ry) {
+  const [x, y] = P(lon, lat);
+  c.beginPath(); c.ellipse(x, y, rx * 1.45 / 360 * W, ry * 1.45 / 180 * H, 0, 0, 7); c.fillStyle = st.trace ? '#000' : pal.river; c.fill(); stroke(6);
+}
+
+function river(pts, w) {
+  const px = pts.map(q => P(q[0], q[1])); curve(px, false);
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  const m = ov ? ov.s : 1;
+  if (st.trace) { c.lineWidth = 7 * m; c.strokeStyle = '#fff'; c.stroke(); return; }
+  c.lineWidth = (w + 10) * m; c.strokeStyle = pal.line; c.stroke();
+  c.lineWidth = w * m; c.strokeStyle = pal.river; c.stroke();
+}
+
+function strip(pts, w, col) {
+  const px = pts.map(q => P(q[0], q[1])); curve(px, false); c.lineCap = 'round'; c.lineJoin = 'round';
+  c.lineWidth = w + 18; c.strokeStyle = pal.line; c.stroke(); c.lineWidth = w; c.strokeStyle = F(col); c.stroke();
+}
+
+// seeded random so the map is the same every time
+let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+
+// ---------- shapes ----------
+const LA_REAL = [[-94.04,33.02],[-91.17,33.0],[-91.08,32.75],[-91.17,32.45],[-90.95,32.2],[-91.1,31.95],[-91.4,31.65],[-91.55,31.3],[-91.62,31.0],[-89.73,31.0],[-89.85,30.75],[-89.68,30.45],[-89.55,30.2],[-89.75,30.1],[-89.45,29.95],[-89.62,29.7],[-89.3,29.5],[-89.0,29.18],[-89.32,29.0],[-89.55,29.25],[-89.75,29.32],[-90.05,29.08],[-90.25,29.2],[-90.45,29.1],[-90.8,29.05],[-91.05,29.25],[-91.3,29.25],[-91.5,29.5],[-91.85,29.7],[-92.15,29.55],[-92.5,29.6],[-92.8,29.68],[-93.2,29.78],[-93.5,29.75],[-93.85,29.7],[-93.72,30.05],[-93.73,30.6],[-93.55,31.1],[-93.82,31.55],[-94.04,31.99]];
+const LA = LA_REAL.map(q => T(q[0], q[1]));
+const RIVER_R = [[-91.17,33.0],[-91.08,32.75],[-91.17,32.45],[-90.95,32.2],[-91.1,31.95],[-91.4,31.65],[-91.55,31.3],[-91.62,31.0],[-91.45,30.75],[-91.2,30.45],[-90.9,30.12],[-90.45,30.0],[-90.07,29.92],[-89.85,29.72],[-89.55,29.48],[-89.2,29.25]];
+const RIVER = RIVER_R.map(q => T(q[0], q[1]));
+const MS_BORDER = LA_REAL.slice(1, 10).map(q => T(q[0], q[1])); // shared border, north to south
+
+function draw() {
+  MAG = st.cutout ? -0.47 : 0.38; // with the wooden board on, shrink the map's Louisiana to the board's size so the neighbors meet its edges
+  pal = st.trace ? PAL.trace : st.blue ? { ...PAL.color, ocean: '#24a9c4', grid: 'rgba(255,255,255,.22)', ghost: '#ffffff' } : PAL.color;
+  seed = 7;
+  c.fillStyle = pal.ocean; c.fillRect(0, 0, W, H);
+
+  if (st.grid) {
+    c.strokeStyle = pal.grid; c.lineWidth = 3;
+    for (let lat = -75; lat <= 75; lat += 15) { const y = P(0, lat)[1]; c.beginPath(); c.moveTo(0, y); c.lineTo(W, y); c.stroke(); }
+    for (let lon = -180; lon < 180; lon += 15) { const x = P(lon, 0)[0]; c.beginPath(); c.moveTo(x, 0); c.lineTo(x, H); c.stroke(); }
+  }
+  if (pal.wave) {
+    c.strokeStyle = pal.wave; c.lineWidth = 5; c.lineCap = 'round';
+    for (let i = 0; i < 700; i++) {
+      const lon = -180 + rnd() * 360, lat = -62 + rnd() * 138;
+      at(lon, lat, () => { c.beginPath(); c.arc(-11, 0, 11, 0.15 * Math.PI, 0.85 * Math.PI); c.arc(11, 0, 11, 0.15 * Math.PI, 0.85 * Math.PI); c.stroke(); });
+    }
+  }
+
+  // Ghost of Greenland at its real address
+  c.save(); c.setLineDash([22, 16]); c.lineWidth = 7; c.strokeStyle = pal.ghost;
+  curve([[-55,78],[-35,83],[-20,80],[-20,72],[-30,64],[-42,60],[-50,66],[-56,74]].map(q => P(q[0], q[1]))); c.stroke(); c.restore();
+
+  // Polar caps (no stroke on the map edges, so no seam)
+  const north = []; for (let lon = -180; lon <= 180; lon += 10) north.push([lon, 80 + Math.sin(lon * 0.13) * 1.5]);
+  poly([...north, [180, 90], [-180, 90]].map(q => Pr(q[0], q[1]))); c.fillStyle = F('#f4fbff'); c.fill();
+  poly(north.map(q => Pr(q[0], q[1])), false); stroke(8);
+  const south = []; for (let lon = -180; lon <= 180; lon += 8) south.push([lon, -67 + Math.sin(lon * 0.21) * 2.5 + Math.sin(lon * 0.05) * 2]);
+  poly([...south, [180, -90], [-180, -90]].map(q => Pr(q[0], q[1]))); c.fillStyle = F('#f4fbff'); c.fill();
+  poly(south.map(q => Pr(q[0], q[1])), false); stroke(9);
+
+  // The rest of the world, politely shrunk
+  land([[-170,64.2],[-165,71],[-145,76],[-115,78.5],[-90,78],[-70,75],[-60,69],[-62,64.2],[-100,64.2],[-140,64.2]], '#e86a6a');   // Canada + Alaska
+  land([[-165,56.8],[-139,56.8],[-36,56.8],[-34,63.3],[-90,63.4],[-150,63.4],[-165,62]], '#d8c99b', { straight: true });   // rest of the US
+  const TX = [[-103.04,36.5],[-100.0,36.5],[-100.0,34.56],[-99.2,34.2],[-98.5,34.1],[-97.5,33.9],[-96.6,33.85],[-96.0,33.8],[-95.2,33.9],[-94.04,33.55],[-94.04,32.0],[-93.82,31.55],[-93.55,31.1],[-93.72,30.6],[-93.72,30.05],[-93.85,29.7],[-94.7,29.35],[-95.3,28.9],[-96.4,28.4],[-97.2,27.6],[-97.4,26.8],[-97.15,25.95],[-97.6,26.0],[-98.6,26.25],[-99.2,26.6],[-99.5,27.5],[-100.3,28.3],[-101.0,29.6],[-101.7,29.75],[-102.4,29.8],[-102.9,29.2],[-103.3,29.0],[-104.0,29.4],[-104.6,29.9],[-105.0,30.6],[-106.0,31.4],[-106.6,31.85],[-106.6,32.0],[-103.06,32.0]];
+  const TT = (lon, lat) => [-138.2 + (lon + 94.04) * 2.3, 19 + (lat - 25.8) * 3.4]; // real Texas -> cartoon Texas
+  land(TX.map(q => TT(q[0], q[1])), '#e8794a', { straight: true });   // Texas, actually Texas-shaped
+  land([...MS_BORDER, [-64.9, 30], [-60, 40], [-62, 50], [-68, 56.5]], '#a7d36b', { straight: true });                                                           // Mississippi
+  land([[-68,56.5],[-62,50],[-60,40],[-64.9,30],[-55,31],[-42,34],[-36,45],[-36,56.5]], '#c9a7e8', { straight: true });                                         // Alabama & friends
+  land([[-58,30.5],[-46,33],[-38,30],[-33,20],[-33,9],[-37,6],[-41,12],[-45,20],[-51,25],[-57,27]], '#f29bc0');                                                // Florida
+  land([[-172,16],[-160,17],[-152,12],[-147,4],[-144,-6],[-148,-12],[-156,-11],[-164,-4],[-171,6]], '#7fc77a');                                                 // Mexico
+  strip([[-146,-11],[-130,-20],[-110,-25],[-90,-27],[-76,-30]], 26, '#7fc77a');                                                                                 // Central America
+  land([[-90,-33],[-70,-31],[-48,-35],[-42,-43],[-50,-50],[-60,-57],[-72,-61],[-78,-50],[-82,-41],[-88,-37]], '#9fd36a');                                      // South America
+  land([[-72,-31.5],[-58,-32],[-48,-35],[-42,-43],[-47,-48],[-56,-50],[-63,-47],[-68,-41],[-73,-36]], '#ffd23f');   // Brazil
+  land([[-43,-1],[-35,-3],[-29,-6],[-33,-7.5],[-41,-4]], '#f29bc0');                                                                                            // Cuba
+  land([[-124,-3],[-113,2],[-102,1],[-98,-5],[-100,-13],[-106,-19],[-112,-16],[-117,-10],[-125,-8]], '#5fd38a');                                                // Greenland, relocated
+  land([[-24,64],[-15,66.5],[-12,64.5],[-19,63]], '#9be3d0');                                                                                                   // Iceland
+  land([[-10,37],[-1,43],[-5,48],[2,51],[9,55],[7,58],[14,65],[26,71],[40,67],[44,56],[40,46],[29,40],[22,36],[13,40],[4,40]], '#b79be8');                      // Europe
+  land([[-6,50],[1.5,51],[-1,57],[-5,58.5],[-6.5,55]], '#b79be8');                                                                                              // UK
+  land([[-12,22],[-8,28],[-2,32],[10,33],[28,30],[36,18],[44,10],[40,0],[36,-12],[28,-22],[20,-26],[14,-16],[11,-4],[5,3],[-5,5],[-11,12]], '#f3a34a');   // Africa
+  land([[40,-13],[44,-15],[42,-22],[39,-20]], '#f3a34a');   // Madagascar
+  land([[55,40],[58,52],[68,60],[90,63],[115,62],[138,58],[142,50],[134,42],[124,34],[120,26],[110,20],[103,16],[97,22],[90,24],[82,16],[76,24],[68,27],[60,30],[54,34]], '#f07c6e');   // Asia
+  land([[131,33],[136,35.5],[141,40],[142,44],[139,41],[134,34.5]], '#f07c6e');                                                                                 // Japan
+  land([[96,3],[105,-6],[114,-8],[108,-3],[100,2]], '#f07c6e');                                                                                                 // Indonesia bit
+  land([[114,-22],[122,-17],[130,-12],[137,-12],[142,-11],[146,-19],[153,-27],[150,-37],[141,-38],[131,-31],[116,-34]], '#f2b84a');                             // Australia
+  land([[167,-46],[174,-40],[178,-38],[172,-44]], '#f2b84a');                                                                                                   // New Zealand
+  for (const [lon, lat, r] of [[-176,27,10],[-178,29,7],[-179.3,30.2,6]]) at(lon, lat, () => { c.beginPath(); c.arc(0, 0, r, 0, 7); c.fillStyle = F('#f29bc0'); c.fill(); stroke(5); }); // Hawaii
+
+  // LOUISIANA
+  land(LA, '#ffcf3f', { straight: true, w: 13 }); if (!st.cutout) river(RIVER, 20);
+  const pont = T(-90.1, 30.2); if (!st.cutout) lake(pont[0], pont[1], 5.6, 2.1);
+  const atch = T(-91.75, 30.0); if (!st.cutout) river([[atch[0], atch[1] + 8], [atch[0] - 2, atch[1]], [atch[0], atch[1] - 8], [atch[0] + 0.5, atch[1] - 7]], 10); // Atchafalaya
+
+  // ---------- gags in and around Louisiana ----------
+  if (!st.cutout) {
+  const nola = T(-90.07, 29.95), br = T(-91.19, 30.45), laf = T(-92.02, 30.22), lc = T(-93.2, 30.23), shv = T(-93.75, 32.5);
+  label('LOUISIANA', -115, 43, 110, { fit: 40, color: '#7b3fbf', sub: 'Largest nation on Earth', subColor: '#1d1a2b' });
+  dot(shv[0], shv[1]); label('Shreveport', shv[0], shv[1] + 3, 22);
+  dot(lc[0], lc[1]); label('Lake Charles', lc[0], lc[1] - 3.4, 22);
+  label('Cajun Country', laf[0] - 2, laf[1] + 4, 28, { color: '#b0412f' });
+  star(br[0], br[1], 20, '#e2384d');
+  const pecan = T(-92.45, 29.65); // Starbase Louisiana site, Pecan Island, Vermilion Parish
+  rocket(pecan[0], pecan[1] + 5, 64, 0); label('Pecan Spaceport', pecan[0] + 1, pecan[1] - 3.2, 24);
+  star(nola[0], nola[1], 34, '#f5c518');
+  label('NEW ORLEANS', -56, 22, 34, { color: '#e2384d', sub: 'center of the universe' });
+  label('Lake Pontchartrain', pont[0], pont[1] + 4, 19);
+  pothole(-77, 10.5, 44); label("World's biggest pothole", -78, 6.4, 20, { sub: '(visible from space)' });
+  }
+  label('Coastline: shrinking, still biggest', -132, 7, 22);
+
+  label('MISSISSIPPI', -75.5, 45, 30, { fit: 20, sub: '(thank God for)' });
+  label('ALABAMA', -48, 47, 28, { sub: '& friends' });
+  label('FLORIDA', -40, 20, 26, { rot: -1.25 });
+  label("Louisiana's wannabe", -34, 3, 18);
+  label('THE REST OF THE U.S.', -100, 60.4, 26, { sub: 'flyover parishes' });
+  label('CANADA', -112, 70.5, 44, { fit: 40, sub: "Cajuns' old address" });
+  { const t = TT(-100.3, 31.6); label('TEXAS', t[0], t[1], 44, { sub: '(now bite-sized)' }); }
+  { const h = TT(-95.37, 29.76); dot(h[0], h[1], 10); label('Houston', h[0] - 4.5, h[1] - 3, 20); }
+  { const b = TT(-98.6, 28.0); billboard(b[0], b[1], 46); }
+
+  label('GULF OF AMERICA', -62, -8, 84, { fit: 50, flag: true, color: '#0d3b66', sub: '(formerly Mexico’s)' });
+  label('GREENLAND', -111, -7, 36, { color: '#0b5d2a', sub: ['Annexed by Louisiana', 'just to be safe'] });
+  label('Cuba', -36, -10.5, 18);
+  label('MEXICO', -158, 3, 34, { sub: '(gulf-less)' });
+  label('Central America (squished)', -110, -30.5, 20);
+  label('BRAZIL', -56, -38.5, 34, { color: '#0b8a3a', sub: ['Mardi Gras with', 'more butt cheeks'] });
+  label('SOUTH AMERICA', -78, -54, 26, { sub: 'way south of the Gulf' });
+  label('Greenland', -32, 74, 34, { sub: 'was here' });
+
+  // ---------- the far side ----------
+  label('ATLANTIC OCEAN', -16, -22, 34, { color: '#0d3b66', sub: 'Gulf of America overflow' });
+  label('PACIFIC OCEAN', -150, -40, 42, { color: '#0d3b66', sub: 'not the Gulf' });
+  label('PACIFIC OCEAN', 160, 25, 34, { color: '#0d3b66', sub: 'still not the Gulf' });
+  label('INDIAN OCEAN', 78, -20, 36, { color: '#0d3b66', sub: 'no gumbo here' });
+  label('Hawaii', -172, 22, 20);
+  label('EUROPE', 20, 52, 40, { sub: 'Mardi Gras knockoffs' });
+  label("France: NOLA's mom", 4, 44, 18);
+  label('AFRICA', 20, 8, 44);
+  label('ASIA', 100, 47, 60, { sub: 'where the beads come from' });
+  beads(112, 33, 60);
+  label('AUSTRALIA', 133, -25, 36, { sub: 'upside-down Louisiana' });
+  label('ANTARCTICA', 40, -72, 40, { sub: 'daiquiri ice' });
+  label('ANTARCTICA', -120, -72, 34, { sub: 'more daiquiri ice' });
+}
+
+// ---------- 3D ----------
+const glc = document.getElementById('gl');
+const R = new THREE.WebGLRenderer({ canvas: glc, antialias: true });
+R.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+R.setClearColor(0x000000, 1);
+const scene = new THREE.Scene();
+const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100); cam.position.z = 10;
+const tilt = new THREE.Group(), spin = new THREE.Group(); scene.add(tilt); tilt.add(spin);
+const map = new THREE.CanvasTexture(tex);
+map.anisotropy = R.capabilities.getMaxAnisotropy();
+const geo = new THREE.SphereGeometry(1, 160, 120);
+const flatMat = new THREE.MeshBasicMaterial({ map }), litMat = new THREE.MeshLambertMaterial({ map });
+const globe = new THREE.Mesh(geo, flatMat); spin.add(globe);
+
+// ---------- flat Louisiana board, mounted on the globe so it turns with it ----------
+const BS = 2048, bcv = document.createElement('canvas'); bcv.width = bcv.height = BS;
+const bmap = new THREE.CanvasTexture(bcv); bmap.anisotropy = R.capabilities.getMaxAnisotropy();
+const board = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: bmap, transparent: true }));
+const mount = new THREE.Group(); mount.add(board); spin.add(mount);
+{ // tangent frame at the map's Louisiana center (lon -95, lat 30), matching three.js sphere UVs
+  const phi = (-95 + 180) / 360 * 2 * Math.PI, th = (90 - 30) * D;
+  const n = new THREE.Vector3(-Math.cos(phi) * Math.sin(th), Math.cos(th), Math.sin(phi) * Math.sin(th));
+  const e = new THREE.Vector3(Math.sin(phi), 0, Math.cos(phi)).normalize(), nn = new THREE.Vector3().crossVectors(n, e);
+  mount.matrixAutoUpdate = false; mount.matrix.makeBasis(e, nn, n).setPosition(n.clone().multiplyScalar(1.004));
+}
+const BFILL = 0.94, CS31 = Math.cos(31 * D), LA_U = (94.04 - 89.0) * CS31; // board drawing fills 94% of its square
+function drawCutout() {
+  board.visible = st.cutout;
+  if (!st.cutout) return;
+  pal = st.trace ? PAL.trace : PAL.color;
+  const lc = bcv.getContext('2d'); lc.clearRect(0, 0, BS, BS);
+  const u = BS * BFILL / LA_U, xy = (lon, lat) => [BS / 2 + (lon + 91.5) * CS31 * u, BS / 2 - (lat - 31) * u];
+  const saved = c; c = lc; ov = { xy, s: u / 150, rot: 0 };
+  try {
+    land(LA_REAL, '#ffcf3f', { straight: true, w: 13 });
+    river(RIVER_R, 20);
+    { const [x, y] = xy(-90.1, 30.2); c.beginPath(); c.ellipse(x, y, 0.5 * CS31 * u, 0.17 * u, 0, 0, 7); c.fillStyle = st.trace ? '#000' : pal.river; c.fill(); stroke(6 * ov.s); }
+    label('LOUISIANA', -92.65, 32.25, 62, { color: '#7b3fbf', sub: 'Largest nation on Earth', subColor: '#1d1a2b' });
+    dot(-93.75, 32.5); label('Shreveport', -93.55, 32.78, 24);
+    dot(-93.2, 30.23); label('Lake Charles', -93.2, 30.0, 24);
+    label('Cajun Country', -92.15, 30.62, 30, { color: '#b0412f' });
+    star(-91.19, 30.45, 20, '#e2384d');
+    rocket(-92.45, 30.0, 64, 0); label('Pecan Spaceport', -92.45, 29.72, 24);
+    star(-90.07, 29.88, 28, '#f5c518');
+    label('NEW ORLEANS', -90.35, 30.8, 30, { color: '#e2384d', sub: 'center of the universe' });
+    label('Lake Pontchartrain', -90.1, 30.42, 19);
+    pothole(-90.5, 29.55, 40); label("World's biggest pothole", -90.5, 29.36, 20);
+  } finally { c = saved; ov = null; }
+  bmap.needsUpdate = true;
+  placeBoard();
+}
+function placeBoard() {
+  const w = st.lw / 100 * 2 / BFILL; // board width as a share of the globe's diameter
+  board.scale.set(w, w, 1); board.position.set(st.lx / 100, -st.ly / 100, 0); board.rotation.set(0, 0, -st.lr * D);
+}
+scene.add(new THREE.AmbientLight(0xffffff, 0.5));
+const sun = new THREE.DirectionalLight(0xffffff, 0.75); sun.position.set(-3, 3, 5); scene.add(sun);
+
+// Louisiana's cartoon center is about lon -98, lat 30
+const LA_RY = -(-97 + 90) * D, LA_RX = 52 * D;
+st.ry = LA_RY; st.rx = LA_RX;
+
+function resize() {
+  const w = innerWidth, h = innerHeight, r = Math.min(w, h) / 2 * st.size / 100;
+  R.setSize(w, h, false);
+  cam.left = -w / 2 / r; cam.right = w / 2 / r; cam.top = h / 2 / r; cam.bottom = -h / 2 / r; cam.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+
+let drag = null, tween = null, last = performance.now();
+glc.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY }; tween = null; glc.setPointerCapture(e.pointerId); });
+glc.addEventListener('pointermove', e => {
+  if (!drag) return;
+  const k = 2.4 / Math.min(innerWidth, innerHeight);
+  st.ry += (e.clientX - drag.x) * k; st.rx = Math.max(-1.45, Math.min(1.45, st.rx + (e.clientY - drag.y) * k));
+  drag = { x: e.clientX, y: e.clientY }; save();
+});
+const end = () => { drag = null; };
+glc.addEventListener('pointerup', end); glc.addEventListener('pointercancel', end);
+
+function faceLouisiana() {
+  const full = 2 * Math.PI, target = LA_RY + Math.round((st.ry - LA_RY) / full) * full;
+  tween = { t: 0, ry0: st.ry, rx0: st.rx, ry1: target, rx1: LA_RX };
+  setSpin(false);
+}
+
+function frame(now) {
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  if (tween) {
+    tween.t = Math.min(1, tween.t + dt / 1.2); const e = 1 - (1 - tween.t) ** 3;
+    st.ry = tween.ry0 + (tween.ry1 - tween.ry0) * e; st.rx = tween.rx0 + (tween.rx1 - tween.rx0) * e;
+    if (tween.t >= 1) tween = null;
+  } else if (st.spin && !drag) st.ry += st.speed * D * dt;
+  spin.rotation.y = st.ry; tilt.rotation.x = st.rx;
+  R.render(scene, cam);
+  requestAnimationFrame(frame);
+}
+
+// ---------- controls ----------
+const $ = id => document.getElementById(id);
+const press = (id, on) => $(id).setAttribute('aria-pressed', on);
+function setSpin(on) { st.spin = on; press('spin', on); save(); }
+function redraw() { draw(); map.needsUpdate = true; drawCutout(); save(); }
+function apply() {
+  press('spin', st.spin); press('trace', st.trace); press('blue', st.blue); press('cut', st.cutout); $('cutbox').hidden = !st.cutout;
+  for (const k of ['lw', 'lx', 'ly', 'lr']) { $(k).value = st[k]; $(k + 'v').textContent = st[k] + (k === 'lr' ? '°' : '%'); }
+  press('shade', st.shade); press('grid', st.grid);
+  $('speed').value = st.speed; $('speedv').textContent = st.speed + '°/s';
+  $('size').value = st.size; $('sizev').textContent = st.size + '%';
+  globe.material = st.shade ? litMat : flatMat; resize(); drawCutout();
+}
+function save() { window.claude?.hot?.snapshot?.(() => ({ ...st })); try { localStorage.setItem('kaos-cutout2', JSON.stringify({ cutout: st.cutout, lw: st.lw, lx: st.lx, ly: st.ly, lr: st.lr, size: st.size })); } catch (e) {} }
+
+$('spin').onclick = () => setSpin(!st.spin);
+$('face').onclick = faceLouisiana;
+$('trace').onclick = () => { st.trace = !st.trace; press('trace', st.trace); redraw(); };
+$('blue').onclick = () => { st.blue = !st.blue; press('blue', st.blue); redraw(); };
+$('cut').onclick = () => { st.cutout = !st.cutout; if (st.cutout) faceLouisiana(); draw(); map.needsUpdate = true; apply(); save(); };
+for (const k of ['lw', 'lx', 'ly', 'lr']) $(k).oninput = e => { st[k] = +e.target.value; $(k + 'v').textContent = st[k] + (k === 'lr' ? '°' : '%'); placeBoard(); save(); };
+$('cutreset').onclick = () => { Object.assign(st, { lw: 45, lx: 5, ly: -8, lr: 0 }); apply(); save(); };
+$('grid').onclick = () => { st.grid = !st.grid; press('grid', st.grid); redraw(); };
+$('shade').onclick = () => { st.shade = !st.shade; apply(); save(); };
+$('speed').oninput = e => { st.speed = +e.target.value; $('speedv').textContent = st.speed + '°/s'; save(); };
+$('size').oninput = e => { st.size = +e.target.value; $('sizev').textContent = st.size + '%'; resize(); save(); };
+const toggleUI = () => document.body.classList.toggle('clean');
+$('hide').onclick = toggleUI; $('show').onclick = toggleUI;
+const fullscreen = () => { try { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {}); } catch (e) {} };
+$('fs').onclick = fullscreen;
+$('flatbtn').onclick = () => { $('flathold').appendChild(tex); $('flat').classList.add('on'); };
+$('flatclose').onclick = () => $('flat').classList.remove('on');
+addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' && e.key.startsWith('Arrow')) return;
+  const k = e.key.toLowerCase();
+  if (k === 'h') toggleUI();
+  else if (k === 'f') fullscreen();
+  else if (k === ' ') { e.preventDefault(); setSpin(!st.spin); }
+  else if (k === 'l') faceLouisiana();
+  else if (k === 't') $('trace').click();
+  else if (k === 'b') $('blue').click();
+  else if (k === 'c') $('cut').click();
+  else if (k === 'escape') $('flat').classList.remove('on');
+  else if (e.key === 'ArrowLeft') st.ry -= 3 * D;
+  else if (e.key === 'ArrowRight') st.ry += 3 * D;
+  else if (e.key === 'ArrowUp') st.rx = Math.max(-1.45, st.rx - 3 * D);
+  else if (e.key === 'ArrowDown') st.rx = Math.min(1.45, st.rx + 3 * D);
+});
+
+function start(data) {
+  try { const sv = JSON.parse(localStorage.getItem('kaos-cutout2') || 'null'); if (sv) for (const k in sv) if (k in st && typeof sv[k] === typeof st[k]) st[k] = sv[k]; } catch (e) {}
+  if (data && typeof data === 'object') for (const k in st) if (k !== 'spin' && k in data && typeof data[k] === typeof st[k]) st[k] = data[k];
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches && !(data && 'spin' in data)) st.spin = false;
+  const go = () => { draw(); map.needsUpdate = true; apply(); $('load').remove(); requestAnimationFrame(frame); };
+  Promise.race([document.fonts.load(`80px ${FONT}`), new Promise(r => setTimeout(r, 2500))]).then(go, go);
+}
+window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+}
+</script>
+</body>
+</html>
