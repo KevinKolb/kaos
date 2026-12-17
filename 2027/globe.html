@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Louisiana-centric globe</title>
-<meta name="claude:search" content="A spinning cartoon 3D globe where Louisiana is the largest landmass on Earth, sitting big in the lower middle of the globe, with the Gulf of America, a misplaced Greenland, a Texas-shaped Texas, a stars-and-stripes Gulf of America label, Brazil, a spaceport rocket and other gags. Drag to turn it, toggle a black-and-white trace mode, and hide the controls to project it full screen onto a physical globe. A cutout mode draws a flat Louisiana to line up with a separate wooden cutout. A satirical parade-float prop map.">
+<meta name="claude:search" content="A spinning cartoon 3D globe where Louisiana is the largest landmass on Earth, sitting big in the lower middle of the globe, with the Gulf of America, a misplaced Greenland, a Texas-shaped Texas, a stars-and-stripes Gulf of America label, Brazil, a spaceport rocket and other gags. Drag to turn it, toggle a black-and-white trace mode, and hide the controls to project it full screen onto a physical globe. Louisiana is a flat, true-shape board mounted on the globe, sized to line up with a separate wooden cutout. A satirical parade-float prop map.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Lilita+One&display=swap" rel="stylesheet">
@@ -58,9 +58,8 @@ body:not(.clean) #show{display:none}
     <button id="blue" aria-pressed="false">Blue oceans</button>
     <button id="grid" aria-pressed="true">Grid lines</button>
   </div>
-  <div class="row"><button id="cut" aria-pressed="false">Louisiana cutout mode</button></div>
-  <div id="cutbox" hidden>
-    <p>A flat, true-shape Louisiana to line up with the wooden cutout. It's mounted on the globe, so it turns with it.</p>
+  <div id="cutbox">
+    <p>Louisiana matches the wooden cutout and turns with the globe. Fit it to the board:</p>
     <label for="lw">LA width <input id="lw" type="range" min="20" max="110" value="45"><output id="lwv">45%</output></label>
     <label for="lx">Left/right <input id="lx" type="range" min="-80" max="80" value="5"><output id="lxv">5%</output></label>
     <label for="ly">Up/down <input id="ly" type="range" min="-80" max="80" value="-8"><output id="lyv">-8%</output></label>
@@ -74,7 +73,7 @@ body:not(.clean) #show{display:none}
     <button id="fs">Full screen</button>
     <button id="hide">Hide controls</button>
   </div>
-  <p><kbd>H</kbd> hide controls · <kbd>F</kbd> full screen · <kbd>Space</kbd> spin · <kbd>L</kbd> Louisiana · <kbd>T</kbd> trace · <kbd>B</kbd> blue oceans · <kbd>C</kbd> cutout · arrow keys nudge</p>
+  <p><kbd>H</kbd> hide controls · <kbd>F</kbd> full screen · <kbd>Space</kbd> spin · <kbd>L</kbd> Louisiana · <kbd>T</kbd> trace · <kbd>B</kbd> blue oceans · arrow keys nudge</p>
 </div>
 <button id="show">Show controls</button>
 <div id="flat"><div style="text-align:center"><div id="flathold"></div><button id="flatclose">Back to the globe</button></div></div>
@@ -88,7 +87,7 @@ const tex = document.createElement('canvas'); tex.width = W; tex.height = H;
 let c = tex.getContext('2d');
 let ov = null; // when set, drawing goes to the flat Louisiana cutout layer instead of the globe map
 
-const st = { spin: false, speed: 8, size: 96, trace: false, blue: false, cutout: false, lw: 45, lx: 5, ly: -8, lr: 0, shade: false, grid: true, ry: 0, rx: 0 };
+const st = { spin: false, speed: 8, size: 96, trace: false, blue: false, cutout: true, lw: 45, lx: 5, ly: -8, lr: 0, shade: false, grid: true, ry: 0, rx: 0 };
 
 // lon/lat -> texture pixels (equirectangular)
 // Magnify everything around Louisiana (like a lens on the globe), squeezing the rest of the world toward the back.
@@ -487,8 +486,7 @@ const press = (id, on) => $(id).setAttribute('aria-pressed', on);
 function setSpin(on) { st.spin = on; press('spin', on); save(); }
 function redraw() { draw(); map.needsUpdate = true; drawCutout(); save(); }
 function apply() {
-  press('spin', st.spin); press('trace', st.trace); press('blue', st.blue); press('cut', st.cutout); $('cutbox').hidden = !st.cutout;
-  for (const k of ['lw', 'lx', 'ly', 'lr']) { $(k).value = st[k]; $(k + 'v').textContent = st[k] + (k === 'lr' ? '°' : '%'); }
+  press('spin', st.spin); press('trace', st.trace); press('blue', st.blue);   for (const k of ['lw', 'lx', 'ly', 'lr']) { $(k).value = st[k]; $(k + 'v').textContent = st[k] + (k === 'lr' ? '°' : '%'); }
   press('shade', st.shade); press('grid', st.grid);
   $('speed').value = st.speed; $('speedv').textContent = st.speed + '°/s';
   $('size').value = st.size; $('sizev').textContent = st.size + '%';
@@ -500,7 +498,6 @@ $('spin').onclick = () => setSpin(!st.spin);
 $('face').onclick = faceLouisiana;
 $('trace').onclick = () => { st.trace = !st.trace; press('trace', st.trace); redraw(); };
 $('blue').onclick = () => { st.blue = !st.blue; press('blue', st.blue); redraw(); };
-$('cut').onclick = () => { st.cutout = !st.cutout; if (st.cutout) faceLouisiana(); draw(); map.needsUpdate = true; apply(); save(); };
 for (const k of ['lw', 'lx', 'ly', 'lr']) $(k).oninput = e => { st[k] = +e.target.value; $(k + 'v').textContent = st[k] + (k === 'lr' ? '°' : '%'); placeBoard(); save(); };
 $('cutreset').onclick = () => { Object.assign(st, { lw: 45, lx: 5, ly: -8, lr: 0 }); apply(); save(); };
 $('grid').onclick = () => { st.grid = !st.grid; press('grid', st.grid); redraw(); };
@@ -522,7 +519,6 @@ addEventListener('keydown', e => {
   else if (k === 'l') faceLouisiana();
   else if (k === 't') $('trace').click();
   else if (k === 'b') $('blue').click();
-  else if (k === 'c') $('cut').click();
   else if (k === 'escape') $('flat').classList.remove('on');
   else if (e.key === 'ArrowLeft') st.ry -= 3 * D;
   else if (e.key === 'ArrowRight') st.ry += 3 * D;
@@ -533,6 +529,7 @@ addEventListener('keydown', e => {
 function start(data) {
   try { const sv = JSON.parse(localStorage.getItem('kaos-cutout2') || 'null'); if (sv) for (const k in sv) if (k in st && typeof sv[k] === typeof st[k]) st[k] = sv[k]; } catch (e) {}
   if (data && typeof data === 'object') for (const k in st) if (k !== 'spin' && k in data && typeof data[k] === typeof st[k]) st[k] = data[k];
+  st.cutout = true; // the wooden board is always on
   if (matchMedia('(prefers-reduced-motion: reduce)').matches && !(data && 'spin' in data)) st.spin = false;
   const go = () => { draw(); map.needsUpdate = true; apply(); $('load').remove(); requestAnimationFrame(frame); };
   Promise.race([document.fonts.load(`80px ${FONT}`), new Promise(r => setTimeout(r, 2500))]).then(go, go);
