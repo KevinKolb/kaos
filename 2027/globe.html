@@ -257,6 +257,39 @@ button:disabled{opacity:.55;cursor:not-allowed}
 @media(max-height:520px) and (orientation:landscape){#ui{width:min(275px,40vw);padding:10px;border-radius:10px}}
 @media(pointer:coarse){#show{width:96px;height:76px;min-width:96px;font-size:12px;background:#262036;opacity:0}#show.hint{opacity:1}}
 @media (prefers-reduced-motion:reduce){#show{transition:none}}
+
+/* The panel is grouped around the projection workflow, not a wall of toggles. */
+#ui{width:min(320px,calc(100vw - 24px));padding:14px;scrollbar-width:thin;scrollbar-color:#6d657e var(--panel)}
+#ui h1{margin:0 0 12px}
+.control-group{padding:12px 0 10px;border-top:1px solid #3e374c}
+.control-group h2{font:700 11px/1.2 system-ui,sans-serif;letter-spacing:.095em;text-transform:uppercase;color:#b8afc5;margin:0 0 9px}
+.projection-group{border-top:0;padding-top:0}
+.control-group .hint{font-size:12px;line-height:1.4;color:#c4bacf;opacity:1;margin:7px 0 9px}
+.control-group button{font-size:13px;min-height:40px;padding:8px;line-height:1.2;border-radius:8px;border-width:1px}
+.control-group button[aria-pressed=true]{border-color:#f5c518;background:#f5c518;color:#16131f}
+.control-group button[aria-pressed=false]{border-color:#49405b;background:#211c2e}
+.control-group button:disabled{opacity:.65}
+.full-button{display:block;width:100%;margin:0 0 7px}
+.toggle-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:0 0 8px}
+.segmented{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;padding:3px;background:#0e0c15;border:1px solid #49405b;border-radius:10px;margin-bottom:8px}
+.segmented button{min-height:37px;border-color:transparent!important;border-radius:7px;padding:7px 4px}
+.segmented button[aria-pressed=false]{background:transparent;color:#c2b9cb}
+#project{min-height:46px;font-size:15px;margin-bottom:4px}
+#face{background:#262036;border-color:#49405b;color:var(--ink)}
+#cutbox{padding-top:5px}
+#restore-panel,#label-editor{margin:8px 0 0;padding:7px 9px;background:#1c1828;border-color:#49405b}
+#restore-panel summary,#label-editor summary,.help-panel summary{font-size:13px;color:#e3dbea;cursor:pointer;font-weight:650}
+.help-panel{border-top:1px solid #3e374c;padding-top:9px;color:#b8afc5}
+.help-panel p{margin-top:8px;font-size:12px}
+#offline-status{margin:4px 0 0}
+@media(max-width:600px) and (orientation:portrait){
+ #ui{width:auto;padding:12px;max-height:52dvh}
+ .control-group button{min-height:44px}
+ .segmented button{min-height:41px}
+}
+@media(max-height:520px) and (orientation:landscape){
+ #ui{width:min(300px,42vw);padding:10px}
+}
 </style>
 </head>
 <body>
@@ -265,62 +298,83 @@ button:disabled{opacity:.55;cursor:not-allowed}
 
 <div id="ui">
   <h1>K.A.O.S. world</h1>
-  <p>Real-world geography. Drag the globe to turn it.</p>
-  <div class="row"><button id="project">Projection mode</button></div>
-  <p>Projection mode hides the panel and fills the screen. Tap the top-left corner or press H or F to exit projection and show the panel.</p>
-  <div class="row"><button id="emailsettings" type="button">Email projection settings</button></div>
-  <details id="restore-panel"><summary>Restore projection settings</summary>
-    <p>Paste the restore link from your email. This also works in the downloaded offline globe.</p>
-    <textarea id="restore-input" aria-label="Projection settings restore link" placeholder="Paste restore link"></textarea>
-    <div class="row"><button id="restoresettings" type="button">Restore</button><button id="copysettings" type="button">Copy current restore link</button></div>
+  <section class="control-group projection-group" aria-label="Projection">
+    <h2>Projection</h2>
+    <button id="project" class="full-button">Projection mode</button>
+    <p class="hint">Tap the top-left corner (or press H or F) to show the controls again.</p>
+    <label for="size">Globe size <input id="size" type="range" min="40" max="100" value="96"><output id="sizev">96%</output></label>
+    <button id="copysettings" class="full-button" type="button">Copy projection settings</button>
+    <details id="restore-panel"><summary>Restore projection settings</summary>
+      <p class="hint">Paste the saved settings or restore link. Works offline too.</p>
+      <textarea id="restore-input" aria-label="Saved projection settings or restore link" placeholder="Paste copied settings or restore link"></textarea>
+      <button id="restoresettings" class="full-button" type="button">Restore settings</button>
+    </details>
+    <p id="settings-status" role="status" aria-live="polite"></p>
+  </section>
+  <section class="control-group" aria-label="Globe appearance">
+    <h2>Globe appearance</h2>
+    <div class="segmented" role="group" aria-label="Globe view">
+      <button id="realistic" aria-pressed="true">Realistic</button>
+      <button id="mapmode" aria-pressed="false">Map</button>
+      <button id="trace" aria-pressed="false" aria-label="Trace mode">Trace</button>
+    </div>
+    <div class="toggle-grid">
+      <button id="countrylines" aria-pressed="true">Country lines</button>
+      <button id="grid" aria-pressed="false">Grid lines</button>
+    </div>
+    <div id="map-options" class="toggle-grid" hidden>
+      <button id="blue" aria-pressed="true">Blue oceans</button>
+      <button id="shade" aria-pressed="false">Shading</button>
+    </div>
+    <button id="flatbtn" class="full-button secondary-action">Flat map</button>
+  </section>
+  <section id="label-section" class="control-group" aria-label="Map labels">
+    <h2>Map labels</h2>
+    <div class="toggle-grid">
+      <button id="landnames" aria-pressed="false">Country / land names</button>
+      <button id="waternames" aria-pressed="false">Water names</button>
+    </div>
+    <details id="label-editor">
+      <summary>Edit labels</summary>
+      <p class="hint">Leave a label blank to hide it.</p>
+      <div id="label-fields"></div>
+      <button id="label-reset" type="button">Reset labels</button>
+    </details>
+    <div id="gulf-controls" hidden>
+      <button id="resetgulf" class="full-button secondary-action">Reset Gulf position</button>
+      <p class="hint">Drag Gulf of ’Merica directly on the globe.</p>
+    </div>
+  </section>
+  <section class="control-group" aria-label="Rotation">
+    <h2>Rotation</h2>
+    <div class="toggle-grid">
+      <button id="face">Face Louisiana</button>
+      <button id="spin" aria-pressed="false">Spin</button>
+    </div>
+    <label for="speed">Spin speed <input id="speed" type="range" min="1" max="40" value="8"><output id="speedv">8°/s</output></label>
+  </section>
+  <section class="control-group" aria-label="Louisiana cutout alignment">
+    <h2>Louisiana cutout</h2>
+    <button id="louisiana" class="full-button" aria-pressed="false">Show Louisiana cutout</button>
+    <div id="cutbox" hidden>
+      <label for="lw">LA width <input id="lw" type="range" min="20" max="110" value="45"><output id="lwv">45%</output></label>
+      <label for="lx">Left/right <input id="lx" type="range" min="-80" max="80" value="5"><output id="lxv">5%</output></label>
+      <label for="ly">Up/down <input id="ly" type="range" min="-80" max="80" value="-8"><output id="lyv">-8%</output></label>
+      <label for="lr">Tilt <input id="lr" type="range" min="-30" max="30" value="0"><output id="lrv">0°</output></label>
+      <button id="cutreset" class="full-button secondary-action">Reset Louisiana fit</button>
+    </div>
+  </section>
+  <section class="control-group" aria-label="Offline access">
+    <h2>Offline access</h2>
+    <button id="offline" class="full-button">Prepare offline</button>
+    <button id="download" class="full-button">Download offline HTML</button>
+    <p id="offline-status" role="status" aria-live="polite">Checking offline availability…</p>
+    <p id="iphone-hint" class="hint">iPhone: in Safari, tap Share → Add to Home Screen. Open while online, prepare offline, then test in Airplane Mode.</p>
+  </section>
+  <details class="help-panel"><summary>Keyboard shortcuts & map credits</summary>
+    <p><kbd>H</kbd> / <kbd>F</kbd> projection · <kbd>Space</kbd> spin · <kbd>L</kbd> face Louisiana · <kbd>T</kbd> trace · <kbd>B</kbd> blue oceans · arrow keys nudge</p>
+    <p class="hint">Earth imagery: NASA Earth Observatory, Blue Marble: Next Generation. Coastlines and borders: Natural Earth.</p>
   </details>
-  <p id="settings-status" role="status" aria-live="polite"></p>
-  <div class="row">
-    <button id="spin" aria-pressed="false">Spin</button>
-    <button id="face">Face Louisiana</button>
-  </div>
-  <div class="row">
-    <button id="trace" aria-pressed="false">Trace mode</button>
-    <button id="realistic" aria-pressed="true">Realistic</button>
-    <button id="shade" aria-pressed="false">Shading</button>
-    <button id="blue" aria-pressed="false">Blue oceans</button>
-    <button id="grid" aria-pressed="true">Grid lines</button>
-    <button id="countrylines" aria-pressed="true">Country lines</button>
-  </div>
-  <div class="row">
-    <button id="louisiana" aria-pressed="false">Louisiana cutout</button>
-    <button id="landnames" aria-pressed="false">Country / land names</button>
-    <button id="waternames" aria-pressed="false">Water names</button>
-  </div>
-  <details id="label-editor">
-    <summary>Edit labels</summary>
-    <p>Change any label below. Leave it blank to hide it. Trace mode always hides all words.</p>
-    <div id="label-fields"></div>
-    <button id="label-reset" type="button">Reset labels</button>
-  </details>
-  <div class="row"><button id="resetgulf">Reset Gulf position</button></div>
-  <p>Drag Gulf of ’Merica directly on the globe when water names are on.</p>
-  <div id="cutbox">
-    <p>Optional oversized Louisiana template, fitted to your wooden cutout:</p>
-    <label for="lw">LA width <input id="lw" type="range" min="20" max="110" value="45"><output id="lwv">45%</output></label>
-    <label for="lx">Left/right <input id="lx" type="range" min="-80" max="80" value="5"><output id="lxv">5%</output></label>
-    <label for="ly">Up/down <input id="ly" type="range" min="-80" max="80" value="-8"><output id="lyv">-8%</output></label>
-    <label for="lr">Tilt <input id="lr" type="range" min="-30" max="30" value="0"><output id="lrv">0°</output></label>
-    <div class="row"><button id="cutreset">Reset Louisiana fit</button></div>
-  </div>
-  <label for="speed">Spin speed <input id="speed" type="range" min="1" max="40" value="8"><output id="speedv">8°/s</output></label>
-  <label for="size">Globe size <input id="size" type="range" min="40" max="100" value="96"><output id="sizev">96%</output></label>
-  <div class="row">
-    <button id="flatbtn">Flat map</button>
-  </div>
-  <div class="row">
-    <button id="offline">Prepare offline</button>
-    <button id="download">Download offline HTML</button>
-  </div>
-  <p style="font-size:11px">Earth imagery: NASA Earth Observatory, Blue Marble: Next Generation. Coastlines: Natural Earth.</p>
-  <p id="offline-status" role="status" aria-live="polite">Checking offline availability…</p>
-  <p id="iphone-hint">iPhone: in Safari, tap Share → Add to Home Screen. Open the installed globe while online, then prepare offline and test in Airplane Mode.</p>
-  <p><kbd>H</kbd> / <kbd>F</kbd> toggle projection · <kbd>Space</kbd> spin · <kbd>L</kbd> Louisiana · <kbd>T</kbd> trace · <kbd>B</kbd> blue oceans · arrow keys nudge</p>
 </div>
 <button id="show" aria-label="Exit projection and show controls">Exit projection</button>
 <div id="flat"><div style="text-align:center"><div id="flathold"></div><button id="flatclose">Back to the globe</button></div></div>
@@ -1217,9 +1271,15 @@ const press = (id, on) => $(id).setAttribute('aria-pressed', on);
 function setSpin(on) { st.spin = on; press('spin', on); save(); }
 function redraw() { draw(); map.needsUpdate = true; drawCutout(); save(); }
 function syncLabelControls(){
-  press('realistic',st.realistic&&!st.trace);$('realistic').disabled=st.trace;
+  press('realistic',st.realistic&&!st.trace);
+  press('mapmode',!st.realistic&&!st.trace);
+  press('trace',st.trace);
+  $('map-options').hidden=st.trace||st.realistic;
   $('blue').disabled=st.trace||st.realistic;$('shade').disabled=st.trace||st.realistic;
   press('countrylines',st.countryBorders);press('louisiana',st.cutout);press('landnames',st.landNames&&!st.trace);press('waternames',st.waterNames&&!st.trace);
+  $('cutbox').hidden=!st.cutout;
+  $('label-section').hidden=st.trace;
+  $('gulf-controls').hidden=!st.waterNames||st.trace;
   $('landnames').disabled=st.trace;$('waternames').disabled=st.trace;
 }
 function populateLabelEditor(){
@@ -1247,8 +1307,14 @@ function save() { window.claude?.hot?.snapshot?.(() => ({ ...st })); try { local
 
 $('spin').onclick = () => setSpin(!st.spin);
 $('face').onclick = faceLouisiana;
-$('trace').onclick = () => { st.trace = !st.trace; press('trace', st.trace); press('grid', st.grid || st.trace); $('grid').disabled=st.trace; syncLabelControls(); globe.material=!st.trace&&(st.realistic||st.shade)?litMat:flatMat; redraw(); };
-$('realistic').onclick=()=>{if(!st.trace){st.realistic=!st.realistic;syncLabelControls();globe.material=st.realistic||st.shade?litMat:flatMat;redraw();}};
+function setViewMode(mode){
+  if(mode==='trace')st.trace=true;
+  else{st.trace=false;st.realistic=mode==='realistic';}
+  apply();redraw();
+}
+$('trace').onclick=()=>setViewMode('trace');
+$('realistic').onclick=()=>setViewMode('realistic');
+$('mapmode').onclick=()=>setViewMode('map');
 $('resetgulf').onclick=()=>{st.gulfLon=DEFAULT_GULF_LON;st.gulfLat=DEFAULT_GULF_LAT;redraw();};
 $('louisiana').onclick=()=>{st.cutout=!st.cutout;syncLabelControls();redraw();};
 $('landnames').onclick=()=>{if(!st.trace){st.landNames=!st.landNames;syncLabelControls();redraw();}};
@@ -1338,7 +1404,7 @@ function readProjectionToken(input){
 function captureProjection(){
   tween=null;setSpin(false);save();return projectionSnapshot();
 }
-function projectionEmail(snapshot,viewport){
+function projectionSummary(snapshot,viewport){
   const yn=v=>v?'On':'Off';
   const deg=v=>(v/D).toFixed(3)+'°';
   const dims=viewport||[glc.clientWidth||innerWidth,glc.clientHeight||innerHeight];
@@ -1371,31 +1437,32 @@ function projectionEmail(snapshot,viewport){
     'RESTORE THIS EXACT SETUP:',
     projectionLink(snapshot),
     '',
-    'Offline: copy the restore link, open the downloaded globe, and paste it into Restore projection settings.',
+    'Offline: open the downloaded globe and paste these settings (or just the restore link) into Restore projection settings.',
     'Use the same screen orientation and projector placement for the closest physical alignment.'
   ].join('\n');
 }
-$('emailsettings').onclick=()=>{
-  const snapshot=captureProjection(),body=projectionEmail(snapshot,projectionViewport);
-  settingsStatus('Email draft requested. Add your recipient and send or save it in your mail app.');
-  location.href='mailto:?subject='+encodeURIComponent('KAOS 2027 — Projection settings')+'&body='+encodeURIComponent(body);
-};
 $('copysettings').onclick=async()=>{
-  const link=projectionLink(captureProjection());
-  $('restore-panel').open=true;$('restore-input').value=link;
-  try{await navigator.clipboard.writeText(link);settingsStatus('Restore link copied.');}
-  catch(e){$('restore-input').focus();$('restore-input').select();settingsStatus('Select and copy the restore link above.');}
+  const snapshot=captureProjection(),summary=projectionSummary(snapshot,projectionViewport);
+  try{
+    await navigator.clipboard.writeText(summary);
+    settingsStatus('Projection settings copied. Paste them into Notes, a message, or a document.');
+  }catch(e){
+    $('restore-panel').open=true;$('restore-input').value=summary;
+    $('restore-input').focus();$('restore-input').select();
+    try{if(document.execCommand('copy')){settingsStatus('Projection settings copied.');return;}}catch(err){}
+    settingsStatus('Select and copy the settings above.');
+  }
 };
 $('restoresettings').onclick=()=>{
   try{
     const restored=readProjectionToken($('restore-input').value);
     tween=null;Object.assign(st,restored);populateLabelEditor();apply();redraw();
     settingsStatus('Projection alignment restored. Enter Projection mode when ready.');
-  }catch(e){settingsStatus('That restore link is not valid. Copy the full link from your email and try again.');}
+  }catch(e){settingsStatus('That restore link is not valid. Copy the full saved settings or restore link and try again.');}
 };
 // Offline Home Screen app (iPhone/Android) and a completely standalone HTML
 // export (desktop). Both use only same-origin, versioned local assets.
-const OFFLINE_CACHE = 'kaos-globe-2027-v10';
+const OFFLINE_CACHE = 'kaos-globe-2027-v11';
 const offlineStatus = message => $('offline-status').textContent=message;
 const isLocalFile = location.protocol === 'file:' || !!OFFLINE_STATE;
 const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
@@ -1456,7 +1523,7 @@ addEventListener('keydown', e => {
   else if (k === 'f') toggleUI();
   else if (k === ' ') { e.preventDefault(); setSpin(!st.spin); }
   else if (k === 'l') faceLouisiana();
-  else if (k === 't') $('trace').click();
+  else if (k === 't') setViewMode(st.trace?(st.realistic?'realistic':'map'):'trace');
   else if (k === 'b') $('blue').click();
   else if (k === 'escape') {if($('flat').classList.contains('on'))$('flat').classList.remove('on');else if(document.body.classList.contains('clean'))endProjection();}
   else if (e.key === 'ArrowLeft') st.ry -= 3 * D;
@@ -1480,7 +1547,7 @@ function start(data) {
   if(location.hash.startsWith('#projection=')){
     try{
       Object.assign(st,readProjectionToken(location.hash));save();
-      settingsStatus('Projection alignment restored from the email link.');
+      settingsStatus('Projection alignment restored from the saved link.');
       try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}
     }catch(e){settingsStatus('This projection restore link is invalid.');}
   }
