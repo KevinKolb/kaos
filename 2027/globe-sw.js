@@ -1,5 +1,5 @@
 // Versioned, narrowly scoped cache for the KAOS globe only.
-const CACHE='kaos-globe-2027-v1';
+const CACHE='kaos-globe-2027-v2';
 const ASSETS=['globe.html','globe.webmanifest','globe-icon.png','vendor/three-r128.min.js'].map(x=>new URL(x,self.registration.scope).href);
 const GLOBE=ASSETS[0];
 self.addEventListener('install',event=>event.waitUntil((async()=>{
