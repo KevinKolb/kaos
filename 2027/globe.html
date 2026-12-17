@@ -1345,8 +1345,8 @@ function drawCutout(){
   const saved=c;c=lc;ov={xy:photoXY,s:scale/630,rot:0};
   try{
     poly(WOOD_OUTLINE.map(([x,y])=>normXY(x,y)));
-    c.fillStyle=st.trace?'#000':'#f8d05c';c.fill();
-    c.strokeStyle=pal.line;c.lineWidth=st.trace?16:13;c.lineJoin='round';c.lineCap='round';c.stroke();
+    c.fillStyle=st.trace?'#fff':'#f8d05c';c.fill();
+    c.strokeStyle=st.trace?'#00ff00':pal.line;c.lineWidth=st.trace?16:13;c.lineJoin='round';c.lineCap='round';c.stroke();
     if(!st.trace){
       if(st.landNames){
         namedLabel('Louisiana',298,228,61,{color:'#593a83'});
