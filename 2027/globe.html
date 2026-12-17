@@ -300,7 +300,6 @@ button:disabled{opacity:.55;cursor:not-allowed}
     <h2>Projection</h2>
     <button id="project" class="full-button">Projection mode</button>
     <p class="hint">Tap the top-left corner (or press H or F) to show the controls again.</p>
-    <label for="size">Globe size <input id="size" type="range" min="40" max="100" value="96"><output id="sizev">96%</output></label>
   </section>
   <section class="control-group" aria-label="Globe appearance">
     <h2>Globe appearance</h2>
@@ -309,6 +308,7 @@ button:disabled{opacity:.55;cursor:not-allowed}
       <button id="mapmode" aria-pressed="false">Map</button>
       <button id="trace" aria-pressed="false" aria-label="Trace mode">Trace</button>
     </div>
+    <label for="size">Globe size <input id="size" type="range" min="40" max="100" value="96"><output id="sizev">96%</output></label>
     <div class="toggle-grid">
       <button id="countrylines" aria-pressed="true">Country lines</button>
       <button id="grid" aria-pressed="false">Grid lines</button>
@@ -1450,7 +1450,7 @@ $('restoresettings').onclick=()=>{
 };
 // Offline Home Screen app (iPhone/Android) and a completely standalone HTML
 // export (desktop). Both use only same-origin, versioned local assets.
-const OFFLINE_CACHE = 'kaos-globe-2027-v12';
+const OFFLINE_CACHE = 'kaos-globe-2027-v13';
 const offlineStatus = message => $('offline-status').textContent=message;
 const isLocalFile = location.protocol === 'file:' || !!OFFLINE_STATE;
 const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
