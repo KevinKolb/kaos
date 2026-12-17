@@ -326,7 +326,7 @@ function draw() {
   for (const [lon, lat, r] of [[-176,27,10],[-178,29,7],[-179.3,30.2,6]]) at(lon, lat, () => { c.beginPath(); c.arc(0, 0, r, 0, 7); c.fillStyle = F('#f29bc0'); c.fill(); stroke(5); }); // Hawaii
 
   // LOUISIANA
-  land(LA, '#ffcf3f', { straight: true, w: 13 }); if (!st.cutout) river(RIVER, 20);
+  if (!st.cutout) { land(LA, '#ffcf3f', { straight: true, w: 13 }); river(RIVER, 20); }
   const pont = T(-90.1, 30.2); if (!st.cutout) lake(pont[0], pont[1], 5.6, 2.1);
   const atch = T(-91.75, 30.0); if (!st.cutout) river([[atch[0], atch[1] + 8], [atch[0] - 2, atch[1]], [atch[0], atch[1] - 8], [atch[0] + 0.5, atch[1] - 7]], 10); // Atchafalaya
 
@@ -357,7 +357,7 @@ function draw() {
   { const h = TT(-95.37, 29.76); dot(h[0], h[1], 10); label('Houston', h[0] - 4.5, h[1] - 3, 20); }
   { const b = TT(-98.6, 28.0); billboard(b[0], b[1], 46); }
 
-  label('GULF OF AMERICA', -62, -8, 84, { fit: 50, flag: true, color: '#0d3b66', sub: '(formerly Mexico’s)' });
+  label('GULF OF ’MERICA', -62, -8, 84, { fit: 50, flag: true, color: '#0d3b66', sub: '(formerly Mexico’s)' });
   label('GREENLAND', -111, -7, 36, { color: '#0b5d2a', sub: ['Annexed by Louisiana', 'just to be safe'] });
   label('Cuba', -36, -10.5, 18);
   label('MEXICO', -158, 3, 34, { sub: '(gulf-less)' });
@@ -380,6 +380,7 @@ function draw() {
   label('AUSTRALIA', 133, -25, 36, { sub: 'upside-down Louisiana' });
   label('ANTARCTICA', 40, -72, 40, { sub: 'daiquiri ice' });
   label('ANTARCTICA', -120, -72, 34, { sub: 'more daiquiri ice' });
+  if (st.cutout) { poly(boardFootprint()); c.fillStyle = pal.ocean; c.fill(); } // nothing behind the board
 }
 
 // ---------- 3D ----------
@@ -401,12 +402,25 @@ const BS = 2048, bcv = document.createElement('canvas'); bcv.width = bcv.height 
 const bmap = new THREE.CanvasTexture(bcv); bmap.anisotropy = R.capabilities.getMaxAnisotropy();
 const board = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: bmap, transparent: true }));
 const mount = new THREE.Group(); mount.add(board); spin.add(mount);
-{ // tangent frame at the map's Louisiana center (lon -95, lat 30), matching three.js sphere UVs
-  const phi = (-95 + 180) / 360 * 2 * Math.PI, th = (90 - 30) * D;
-  const n = new THREE.Vector3(-Math.cos(phi) * Math.sin(th), Math.cos(th), Math.sin(phi) * Math.sin(th));
-  const e = new THREE.Vector3(Math.sin(phi), 0, Math.cos(phi)).normalize(), nn = new THREE.Vector3().crossVectors(n, e);
-  mount.matrixAutoUpdate = false; mount.matrix.makeBasis(e, nn, n).setPosition(n.clone().multiplyScalar(1.004));
+// tangent frame at the map's Louisiana center (lon -95, lat 30), matching three.js sphere UVs
+const MPHI = (-95 + 180) / 360 * 2 * Math.PI, MTH = (90 - 30) * D;
+const MN = new THREE.Vector3(-Math.cos(MPHI) * Math.sin(MTH), Math.cos(MTH), Math.sin(MPHI) * Math.sin(MTH));
+const ME = new THREE.Vector3(Math.sin(MPHI), 0, Math.cos(MPHI)).normalize(), MNN = new THREE.Vector3().crossVectors(MN, ME);
+mount.matrixAutoUpdate = false; mount.matrix.makeBasis(ME, MNN, MN).setPosition(MN.clone().multiplyScalar(1.004));
+// where the board sits on the map, in map pixels, so nothing is painted behind it
+function boardFootprint() {
+  const w = st.lw / 100 * 2 / BFILL, u = BS * BFILL / LA_U, rot = -st.lr * D;
+  return dense(LA_REAL).map(([lon, lat]) => {
+    const px = BS / 2 + (lon + 91.5) * CS31 * u, py = BS / 2 - (lat - 31) * u;
+    let x = (px / BS - 0.5) * w, y = (0.5 - py / BS) * w;
+    [x, y] = [x * Math.cos(rot) - y * Math.sin(rot) + st.lx / 100, x * Math.sin(rot) + y * Math.cos(rot) - st.ly / 100];
+    const d = ME.clone().multiplyScalar(x).add(MNN.clone().multiplyScalar(y)).add(MN.clone().multiplyScalar(1.004)).normalize();
+    let phi = Math.atan2(d.z, -d.x); if (phi < 0) phi += 2 * Math.PI;
+    return [phi / (2 * Math.PI) * W, Math.acos(d.y) / Math.PI * H];
+  });
 }
+let redrawQueued = false;
+function queueRedraw() { if (redrawQueued) return; redrawQueued = true; requestAnimationFrame(() => { redrawQueued = false; draw(); map.needsUpdate = true; }); }
 const BFILL = 0.94, CS31 = Math.cos(31 * D), LA_U = (94.04 - 89.0) * CS31; // board drawing fills 94% of its square
 function drawCutout() {
   board.visible = st.cutout;
@@ -498,8 +512,8 @@ $('spin').onclick = () => setSpin(!st.spin);
 $('face').onclick = faceLouisiana;
 $('trace').onclick = () => { st.trace = !st.trace; press('trace', st.trace); redraw(); };
 $('blue').onclick = () => { st.blue = !st.blue; press('blue', st.blue); redraw(); };
-for (const k of ['lw', 'lx', 'ly', 'lr']) $(k).oninput = e => { st[k] = +e.target.value; $(k + 'v').textContent = st[k] + (k === 'lr' ? '°' : '%'); placeBoard(); save(); };
-$('cutreset').onclick = () => { Object.assign(st, { lw: 45, lx: 5, ly: -8, lr: 0 }); apply(); save(); };
+for (const k of ['lw', 'lx', 'ly', 'lr']) $(k).oninput = e => { st[k] = +e.target.value; $(k + 'v').textContent = st[k] + (k === 'lr' ? '°' : '%'); placeBoard(); queueRedraw(); save(); };
+$('cutreset').onclick = () => { Object.assign(st, { lw: 45, lx: 5, ly: -8, lr: 0 }); apply(); queueRedraw(); save(); };
 $('grid').onclick = () => { st.grid = !st.grid; press('grid', st.grid); redraw(); };
 $('shade').onclick = () => { st.shade = !st.shade; apply(); save(); };
 $('speed').oninput = e => { st.speed = +e.target.value; $('speedv').textContent = st.speed + '°/s'; save(); };
