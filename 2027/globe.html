@@ -350,7 +350,7 @@ button:disabled{opacity:.55;cursor:not-allowed}
     <h2>Louisiana appearance</h2>
     <button id="louisiana" class="full-button" aria-pressed="false">Show Louisiana cutout</button>
     <div id="cutbox" hidden>
-      <label for="lw">LA width <input id="lw" type="range" min="20" max="110" value="45"><output id="lwv">45%</output></label>
+      <label for="lw">LA Zoom <input id="lw" type="range" min="20" max="110" value="45"><output id="lwv">45%</output></label>
       <label for="lx">Left/right <input id="lx" type="range" min="-80" max="80" value="5"><output id="lxv">5%</output></label>
       <label for="ly">Up/down <input id="ly" type="range" min="-80" max="80" value="-8"><output id="lyv">-8%</output></label>
       <label for="lr">Tilt <input id="lr" type="range" min="-30" max="30" value="0"><output id="lrv">0°</output></label>
@@ -1148,7 +1148,7 @@ function drawEarthLabels(){
     const [a,b]=adjustedMapPoint(labelLandIds[key],lon,lat);
     namedLabel(key,a,b,size,{small:size<=30,rot:key==='Greenland'?.68:key==='Canada'?-.13:0});
   }
-  if(!st.cutout){const [a,b]=adjustedMapPoint('USA',-92,31);namedLabel('Louisiana',a,b,24,{small:true});}
+  if(!st.cutout){const [a,b]=adjustedMapPoint('USA',-92,35.5);namedLabel('Louisiana',a,b,24,{small:true});}
 }
 function draw() {
   gulfPatches=[];gulfHit=null;MAG=0;rawMap=true;
@@ -1167,13 +1167,15 @@ function draw() {
       for(let lat=-75;lat<=75;lat+=15){const y=Pr(0,lat)[1];c.beginPath();c.moveTo(0,y);c.lineTo(W,y);c.stroke();}
       for(let lon=-180;lon<180;lon+=15){const x=Pr(lon,0)[0];c.beginPath();c.moveTo(x,0);c.lineTo(x,H);c.stroke();}
     }
-    if(st.trace){
-      // Louisiana's real-scale geographic state outline; the wooden template
-      // remains an entirely separate optional overlay.
-      poly(LA_REAL.map(([lon,lat])=>Pr(...adjustedMapPoint('USA',lon,lat))));
-      c.lineWidth=3;c.strokeStyle='#fff';c.stroke();
-      return;
-    }
+    // The geographically sized Louisiana outline is always present in all
+    // three views, following any intentional USA size adjustment. It is
+    // distinct from the independently toggleable oversized wooden template.
+    c.save();
+    poly(LA_REAL.map(([lon,lat])=>Pr(...adjustedMapPoint('USA',lon,lat))));
+    c.lineJoin='round';c.lineCap='round';
+    if(!st.trace){c.lineWidth=7;c.strokeStyle='rgba(13,29,34,.82)';c.stroke();}
+    c.lineWidth=st.trace?3:4.2;c.strokeStyle='#fff';c.stroke();c.restore();
+    if(st.trace)return;
     drawEarthLabels();
     if(st.waterNames){
       for(const [key,lon,lat,size] of [
@@ -1690,7 +1692,7 @@ $('restoresettings').onclick=()=>{
 };
 // Offline Home Screen app (iPhone/Android) and a completely standalone HTML
 // export (desktop). Both use only same-origin, versioned local assets.
-const OFFLINE_CACHE = 'kaos-globe-2027-v15';
+const OFFLINE_CACHE = 'kaos-globe-2027-v16';
 const offlineStatus = message => $('offline-status').textContent=message;
 const isLocalFile = location.protocol === 'file:' || !!OFFLINE_STATE;
 const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
