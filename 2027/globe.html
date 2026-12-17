@@ -1212,166 +1212,80 @@ function drawStateBorders(){
 const CARTOON_FACE_SIZE=2048;
 const knowsLandNames=()=>st.landNames;
 const cartoonPhotoTextures=new Map();
-function unifyPhotoUSA(pixels,original){
-  // Work on the displayed photo only: remove painted state divisions and
-  // abbreviations, retaining the outer coast, Canada border and raised cutout.
-  const w=1536,h=1024,data=pixels.data;
-  const zones=[
-    [[259,246],[452,272],[468,305],[433,371],[455,430],[454,503],[428,555],[403,594],[345,610],[292,578],[247,570],[208,528],[190,454],[214,387],[229,322]],
-    [[751,334],[790,338],[843,350],[879,346],[924,361],[958,366],[986,383],[979,419],[963,450],[946,481],[928,510],[905,522],[898,477],[865,451],[703,442],[713,410]],
-    [[242,551],[282,565],[340,584],[399,591],[414,615],[399,664],[397,689],[458,672],[501,670],[553,687],[604,690],[634,722],[704,731],[758,747],[811,763],[805,816],[813,875],[821,913],[810,949],[787,978],[752,985],[711,941],[702,898],[695,846],[675,826],[623,812],[568,817],[515,811],[467,823],[431,834],[409,808],[381,784],[359,752],[349,710],[366,790],[306,790],[285,753],[261,712],[232,648],[229,592]]
-  ];
-  function contains(poly,x,y){
-    let inside=false;
-    for(let i=0,j=poly.length-1;i<poly.length;j=i++){
-      const a=poly[i],b=poly[j];
-      if(((a[1]>y)!=(b[1]>y))&&(x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0]))inside=!inside;
-    }return inside;
+function accurateCartoonUSA(p,source,showBoard){
+  const w=1536,h=1024;
+  const photo=document.createElement('canvas');photo.width=w;photo.height=h;photo.getContext('2d').drawImage(source,0,0);
+  const path=(ctx,pts)=>{ctx.beginPath();ctx.moveTo(...pts[0]);for(let i=1;i<pts.length;i++)ctx.lineTo(...pts[i]);ctx.closePath();};
+  // The original sign is cut out from the photograph, rather than redrawn.
+  const board=[[460,255],[725,281],[737,287],[739,304],[751,324],[750,340],[733,365],[716,385],[699,410],[699,433],[713,443],[890,454],[906,466],[903,498],[913,519],[928,535],[940,555],[940,576],[922,608],[897,623],[862,623],[860,643],[879,655],[896,658],[926,645],[960,618],[984,607],[999,613],[1010,628],[1012,651],[998,672],[988,690],[1001,706],[1021,715],[1035,731],[1040,751],[1034,775],[1014,795],[995,811],[965,823],[945,803],[918,812],[896,784],[875,789],[851,773],[829,773],[819,792],[797,781],[778,758],[747,757],[727,768],[707,756],[690,735],[665,738],[649,724],[619,723],[601,718],[581,700],[557,704],[541,689],[514,694],[493,684],[470,685],[445,694],[421,692],[392,698],[390,677],[397,650],[395,624],[400,601],[417,578],[433,552],[446,516],[451,480],[448,441],[425,425],[415,402],[416,377],[417,340],[421,301]];
+  const old=[[269,243],[451,249],[739,281],[755,329],[788,338],[835,349],[888,359],[920,360],[978,370],[992,395],[974,437],[959,468],[934,504],[947,548],[963,580],[985,604],[1042,605],[1057,647],[1017,682],[1054,706],[1060,753],[1045,800],[1007,834],[961,850],[908,839],[858,820],[824,814],[821,862],[828,908],[819,947],[794,979],[768,989],[745,975],[720,947],[702,903],[694,858],[680,831],[642,817],[600,816],[564,814],[522,813],[476,824],[438,838],[411,828],[394,803],[364,778],[349,760],[333,775],[313,781],[292,748],[271,708],[249,663],[232,614],[220,554],[207,529],[198,484],[197,439],[217,394],[229,346],[246,294]];
+  // The replacement uses original brushwork as source textures. The erased
+  // original coast is not used as geometry.
+  const original=photo.getContext('2d').getImageData(0,0,w,h);
+  const maskCanvas=document.createElement('canvas');maskCanvas.width=w;maskCanvas.height=h;const mc=maskCanvas.getContext('2d');
+  mc.fillStyle='#fff';mc.strokeStyle='#fff';mc.lineWidth=20;mc.lineJoin='round';path(mc,old);mc.fill();mc.stroke();path(mc,board);mc.fill();mc.stroke();
+  const oldMask=mc.getImageData(0,0,w,h).data;
+  const boardCanvas=document.createElement('canvas');boardCanvas.width=w;boardCanvas.height=h;const bc=boardCanvas.getContext('2d');bc.fillStyle='#fff';bc.strokeStyle='#fff';bc.lineWidth=15;bc.lineJoin='round';path(bc,board);bc.fill();bc.stroke();
+  const boardMask=bc.getImageData(0,0,w,h).data;
+  const mirror=(v,n)=>{v=((v%(n*2))+n*2)%(n*2);return v<n?v:n*2-1-v;};
+  function tone(x,y,sx,sy,sw,sh,base){
+    const a=(Math.floor(sy+mirror(y+x*.17,sh))*w+Math.floor(sx+mirror(x+y*.13,sw)))*4;
+    const b=(Math.floor(sy+mirror(y*1.41-x*.37,sh))*w+Math.floor(sx+mirror(x*1.36+y*.51,sw)))*4;
+    const rgb=original.data;
+    return Math.max(-26,Math.min(26,(rgb[a]+rgb[a+1]+rgb[a+2])/3-base))*.73+Math.max(-22,Math.min(22,(rgb[b]+rgb[b+1]+rgb[b+2])/3-base))*.27;
   }
-  const top=[[395,696],[450,690],[480,685],[510,690],[550,707],[580,710],[620,709],[650,728],[680,744],[710,756],[750,765],[790,770],[820,780]];
-  function shadowTop(x){for(let j=1;j<top.length;j++)if(x<=top[j][0]){const a=top[j-1],b=top[j];return a[1]+(b[1]-a[1])*(x-a[0])/(b[0]-a[0]);}return 780;}
-  const mask=new Uint8Array(w*h),zone=new Uint8Array(w*h);
-  for(let y=245;y<990;y++)for(let x=190;x<990;x++){
-    let z=0;for(let j=0;j<zones.length;j++)if(contains(zones[j],x,y))z=j+1;
-    if(!z||(z===3&&x>=395&&y<shadowTop(x)))continue;const p=y*w+x,i=p*4,r=original[i],g=original[i+1],b=original[i+2];
-    zone[p]=z;
-    if(z<3?(g>60&&g>r*.98&&g>b*1.32):(Math.max(r,g)>39&&Math.max(r,g)>b*1.13&&r+g>b*1.25&&!(b>g*.93&&r<g*1.25)))mask[p]=1;
+  const clean=p.getImageData(0,0,w,h),out=clean.data;
+  for(let y=230;y<1000;y++)for(let x=185;x<1080;x++){
+    const i=(y*w+x)*4;if(!oldMask[i+3])continue;
+    const r=out[i],g=out[i+1],b=out[i+2],isBoard=boardMask[i+3]>20;
+    // Existing water, including the hand-painted waves, remains in place.
+    // Leave most existing water's color and brushwork intact.
+    const water=!isBoard&&b>g*1.08&&g>r*1.35&&g>35;
+    if(!isBoard&&y<350&&r>g*1.25&&r>b*1.65&&g>50)continue;
+    const u=(Math.floor(845+mirror(y*.77+x*.09,130))*w+Math.floor(505+mirror(x*.66+y*.11,160)))*4;
+    const v=(Math.floor(842+mirror(y*.65-x*.19,110))*w+Math.floor(875+mirror(x*.77+y*.05,140)))*4;
+    const a=original.data,bright=Math.max(.84,Math.min(1.30,1+(750-y)/1300));
+    const alpha=oldMask[i+3]/255*(water?.22:1);
+    const target=[0,1,2].map(c=>Math.min(255,(a[u+c]*.65+a[v+c]*.35)*bright));
+    for(let c=0;c<3;c++)out[i+c]=Math.round(out[i+c]*(1-alpha)+target[c]*alpha);
   }
-  // Bridge only ink enclosed by land on opposing sides, leaving the
-  // black coastline, water, and the shadow of the Louisiana sign alone.
-  const clean=new Uint8Array(mask);
-  const dirs=[[1,0],[0,1],[1,1],[1,-1]];
-  for(let y=245;y<985;y++)for(let x=190;x<990;x++){
-    const p=y*w+x;if(!zone[p]||mask[p])continue;
-    const z=zone[p],limit=z===3?17:10;
-    let pairs=0;
-    for(const [dx,dy] of dirs){
-      let a=0,b=0;
-      for(let j=1;j<=limit;j++){
-        if(!a&&mask[p+j*(dy*w+dx)])a=j;
-        if(!b&&mask[p-j*(dy*w+dx)])b=j;
+  p.putImageData(clean,0,0);
+  function paintCanvas(base,kind){
+    const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;const ctx=canvas.getContext('2d'),im=ctx.createImageData(w,h),v=im.data;
+    for(let y=215;y<870;y++)for(let x=180;x<1100;x++){
+      const i=(y*w+x)*4,t=kind==='green'?tone(x,y,341,289,33,40,119):tone(x,y,526,222,42,25,135);
+      const light=6*Math.sin(x/127)+5*Math.cos(y/79);
+      v[i]=base[0]+t*.9+light;v[i+1]=base[1]+t+light;v[i+2]=base[2]+t*.65+light*.5;v[i+3]=255;
+      if(kind==='orange'){
+        const r=original.data[i],g=original.data[i+1],b=original.data[i+2];
+        if(boardMask[i+3]<10&&r>g*1.25&&r>b*1.6&&g>45){v[i]=r;v[i+1]=g;v[i+2]=b;}
       }
-      if(a&&b&&a+b<=limit+4)pairs++;
     }
-    const i=p*4,r=original[i],g=original[i+1],b=original[i+2];
-    if(pairs&&(Math.max(r,g,b)<110||pairs>=2)&&!(b>g*1.17&&b>r*1.15&&b>65))clean[p]=1;
+    ctx.putImageData(im,0,0);return canvas;
   }
-  // Apply a single painted green palette, using a small sample of the original
-  // green brushwork for texture even where black lettering previously sat.
-  const mirror=(x,n)=>{x=((x%(n*2))+n*2)%(n*2);return x<n?x:n*2-1-x;};
-  for(let y=245;y<985;y++)for(let x=190;x<990;x++){
-    const p=y*w+x;if(!clean[p])continue;
-    const i=p*4,z=zone[p];
-    const sx=341+mirror(x+Math.floor(y*.3),33),sy=289+mirror(y+Math.floor(x*.11),40);
-    const src=(sy*w+sx)*4;
-    let t=(original[src]+original[src+1]+original[src+2])/3-125;
-    t=Math.max(-20,Math.min(25,t));
-    const light=8*Math.sin((x-220)/170)-7*Math.cos(y/93)+5*Math.sin(y/27+x/53);
-    const shadow=z===3&&x>=395?Math.max(0,1-(y-shadowTop(x))/52)*Math.min(1,(x-395)/28):0;
-    const src2=((289+mirror(y*2+x,40))*w+341+mirror(x*2-y,33))*4;
-    const t2=Math.max(-20,Math.min(25,(original[src2]+original[src2+1]+original[src2+2])/3-125));
-    const shade=t*.62+t2*.23+light-79*shadow;
-    data[i]=Math.round(116+shade*.9);data[i+1]=Math.round(157+shade);data[i+2]=Math.round(61+shade*.7);
-  }
-}
+  // Albers equal-area conic: accurate relative geography, no state lines.
+  const d=Math.PI/180,n=(Math.sin(29.5*d)+Math.sin(45.5*d))/2,C=Math.cos(29.5*d)**2+2*n*Math.sin(29.5*d),rho0=Math.sqrt(C-2*n*Math.sin(38*d))/n;
+  const raw=([lon,lat])=>{const rho=Math.sqrt(C-2*n*Math.sin(lat*d))/n,theta=n*(lon+96)*d;return[rho*Math.sin(theta),rho0-rho*Math.cos(theta)];};
+  const usa=LAND_BY_ID.USA.pieces.map(piece=>piece.rings);
+  const pts=usa.flat(1).flat(1).map(raw);
+  const minX=Math.min(...pts.map(v=>v[0])),maxX=Math.max(...pts.map(v=>v[0])),minY=Math.min(...pts.map(v=>v[1])),maxY=Math.max(...pts.map(v=>v[1]));
+  const scale=690/(maxX-minX);
+  const project=pt=>{const [x,y]=raw(pt);return[240+(x-minX)*scale,280+(maxY-y)*scale];};
+  const geoPath=(ctx,polys)=>{ctx.beginPath();for(const poly of polys)for(const ring of poly){const xy=ring.map(project);ctx.moveTo(...xy[0]);for(let i=1;i<xy.length;i++)ctx.lineTo(...xy[i]);ctx.closePath();}};
+  // The southern edge of Canada shares the same geographic projection.
+  // Only the part behind the original sign and lower border is repainted;
+  // the photographed Canada label and northern land remain unchanged.
+  const canada=LAND_BY_ID.CAN.pieces.map(piece=>piece.rings);
+  const orange=paintCanvas([237,132,44],'orange');
+  const oc=orange.getContext('2d');oc.globalCompositeOperation='destination-in';oc.drawImage(maskCanvas,0,0);
+  p.save();geoPath(p,canada);p.clip('evenodd');p.drawImage(orange,0,0);p.restore();
+  // Photo-sampled green brushwork with a single accurate national outline.
+  const green=paintCanvas([119,159,62],'green');
+  p.save();geoPath(p,usa);p.clip('evenodd');p.drawImage(green,0,0);p.restore();
+  geoPath(p,usa);p.strokeStyle='#111a19';p.lineWidth=8;p.lineJoin='round';p.lineCap='round';p.stroke();
 
-function shortenPhotoUSA(pixels){
-  // A local vertical remap of the lower USA and neighboring ocean. The
-  // photograph's upper hemisphere and raised Louisiana stays fixed.
-  const w=1536,h=1024,data=pixels.data,src=new Uint8ClampedArray(data);
-  // For each column, the remap starts below the board (or above Texas),
-  // peaks at the southern coast, and returns to the original photo at the rim.
-  const anchors=[[200,510],[245,520],[300,530],[345,545],[365,585],[380,665],[395,699],[450,700],[480,695],[510,700],[550,717],[580,719],[620,718],[650,738],[680,754],[710,766],[750,775],[790,790],[820,809],[860,840],[900,855]];
-  const interp=(points,x)=>{for(let j=1;j<points.length;j++)if(x<=points[j][0]){const a=points[j-1],b=points[j];return a[1]+(b[1]-a[1])*(x-a[0])/(b[0]-a[0]);}return points.at(-1)[1];};
-  const smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
-  const land=new Uint8Array(w*h),near=new Uint8Array(w*h);
-  for(let y=510;y<1010;y++)for(let x=200;x<900;x++){
-    const p=y*w+x,i=p*4;
-    if(src[i+1]>src[i]*1.10&&src[i+1]>src[i+2]*1.30&&src[i+1]>45)land[p]=1;
-  }
-  for(let y=510;y<1010;y++)for(let x=200;x<900;x++){
-    const p=y*w+x;let found=false;
-    for(let dy=-8;dy<=8&&!found;dy+=2)for(let dx=-8;dx<=8;dx+=2)if(land[p+dy*w+dx]){found=true;break;}
-    if(found)near[p]=1;
-  }
-  for(let x=200;x<900;x++){
-    const a=interp(anchors,x);
-    // Stay inside the image's actual globe edge, even on the western limb.
-    const rim=510+502*Math.sqrt(Math.max(0,1-Math.pow((x-745)/590,2)));
-    const b=Math.max(a+10,rim-10);
-    if(rim<=b+3)continue;
-    const strength=smooth((x-200)/45)*smooth((900-x)/78);
-    const shift=Math.min(79,(b-a)*.37)*strength;
-    if(shift<1)continue;
-    const mid=b-shift;
-    for(let y=Math.ceil(a);y<rim;y++){
-      let sy=y<mid?a+(y-a)*(b-a)/(mid-a):b+(y-mid)*(rim-b)/(rim-mid);
-      const j=Math.floor(sy),f=sy-j,i=(y*w+x)*4,k=(j*w+x)*4;
-      if(near[j*w+x]){
-        for(let c=0;c<3;c++)data[i+c]=Math.round(src[k+c]*(1-f)+src[k+w*4+c]*f);
-      }else if(near[y*w+x]){
-        // Cover exposed land with actual nearby ocean, never stretching the
-        // narrow strip by the globe rim into long vertical streaks.
-        let sample=k;
-        if(src[k+2]<src[k+1]*1.08||src[k+2]<50||sy>rim-13){
-          const tx=925+Math.abs((x-200)%120-60),ty=850+Math.abs((y-510)%90-45);sample=(ty*w+tx)*4;
-        }
-        for(let c=0;c<3;c++)data[i+c]=src[sample+c];
-      }
-    }
-  }
-}
-function hidePhotoLouisiana(pixels,original){
-  // Reconstruct only the occluded area for the optional board-hidden view.
-  // Since the photo does not contain those pixels, the coast is illustrative.
-  const w=1536,h=1024,data=pixels.data;
-  const area=[[451,253],[730,277],[754,303],[760,343],[732,392],[712,434],[888,442],[912,457],[925,512],[948,545],[955,590],[925,614],[872,615],[863,644],[896,650],[978,605],[1010,603],[1027,637],[1007,675],[1031,699],[1048,732],[1048,767],[1026,798],[1000,825],[963,839],[925,817],[883,817],[845,807],[812,817],[779,806],[740,808],[704,805],[665,787],[620,772],[578,763],[545,754],[501,745],[460,741],[390,732],[379,688],[388,630],[410,580],[435,535],[450,492],[449,443],[421,419],[408,391],[407,363],[417,312]];
-  const east=[[932,485],[930,506],[918,514],[916,542],[899,555],[891,580],[870,593],[862,621],[843,636],[837,655],[823,673],[811,699],[808,720],[800,745],[803,766],[797,786],[800,817]];
-  const north=[[375,273],[408,282],[480,290],[548,301],[611,312],[669,325],[706,337],[754,347]];
-  function inside(poly,x,y){let hit=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[i],b=poly[j];if((a[1]>y)!=(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])hit=!hit;}return hit;}
-  function interpolate(poly,v,axis){for(let j=1;j<poly.length;j++)if(v<=poly[j][axis]){const a=poly[j-1],b=poly[j];return a[1-axis]+(b[1-axis]-a[1-axis])*(v-a[axis])/(b[axis]-a[axis]);}return poly.at(-1)[1-axis];}
-  const mirror=(x,n)=>{x=((x%(n*2))+n*2)%(n*2);return x<n?x:n*2-1-x;};
-  for(let y=230;y<870;y++)for(let x=350;x<1080;x++){
-    let opacity=1;
-    if(!inside(area,x,y)){
-      let d2=1e9;
-      for(let j=0;j<area.length;j++){
-        const a=area[j],b=area[(j+1)%area.length],dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(y-a[1])*dy)/(dx*dx+dy*dy)));
-        d2=Math.min(d2,(x-a[0]-t*dx)**2+(y-a[1]-t*dy)**2);
-      }
-      const d=Math.sqrt(d2);if(d>25)continue;opacity=Math.min(1,(25-d)/10);
-    }
-    const i=(y*w+x)*4,old=[data[i],data[i+1],data[i+2]];
-    const n=interpolate(north,x,0),e=interpolate(east,y,1);
-    const r=original[i],g=original[i+1],b=original[i+2];
-    const realOcean=b>g*1.10&&g>r*1.38&&g>43;
-    if(y<350&&x>730&&realOcean)continue;
-    const isCanada=x<766&&y<n-4,isBorder=x<766&&Math.abs(y-n)<=4;
-    const coast=y>481&&Math.abs(x-e)<=5;
-    const land=(y<=481&&!(x>=766&&y<350))||x<e-5&&y>=350;
-    if(isBorder||coast){data[i]=16;data[i+1]=23;data[i+2]=19;}
-    else if(isCanada){
-
-      const sx=525+mirror(x+Math.floor(y*.19),43),sy=222+mirror(y+Math.floor(x*.13),25),k=(sy*w+sx)*4;
-      // Canada's own orange palette, sampled away from its lettering.
-      const t=Math.max(-30,Math.min(30,(original[k]+original[k+1]+original[k+2])/3-125));
-      data[i]=Math.min(255,234+t*.25);data[i+1]=128+t*.6;data[i+2]=42+t*.35;
-    }else if(land){
-      const sx=341+mirror(x+Math.floor(y*.3),33),sy=289+mirror(y+Math.floor(x*.11),40),k=(sy*w+sx)*4;
-      const t=Math.max(-20,Math.min(25,(original[k]+original[k+1]+original[k+2])/3-125));
-      const k2=((289+mirror(y*2+x,40))*w+341+mirror(x*2-y,33))*4;
-      const t2=Math.max(-20,Math.min(25,(original[k2]+original[k2+1]+original[k2+2])/3-125));
-      const light=8*Math.sin((x-220)/170)-7*Math.cos(y/93)+5*Math.sin(y/27+x/53);
-      const shade=t*.62+t2*.23+light;
-      data[i]=116+shade*.9;data[i+1]=157+shade;data[i+2]=61+shade*.7;
-    }else{
-      if(realOcean)continue;
-      const sx=Math.max(1035,Math.min(1155,Math.round(1035+(x-800)*.42))),sy=Math.max(828,Math.min(950,Math.round(828+(y-480)*.31))),k=(sy*w+sx)*4;
-      const k2=((849+mirror(y*2+x,91))*w+889+mirror(x*2-y,127))*4;
-      const brightness=Math.max(.94,Math.min(1.17,1+(790-y)/700));
-      for(let c=0;c<3;c++)data[i+c]=Math.min(255,(original[k+c]*.87+original[k2+c]*.13)*brightness);
-    }
-    for(let c=0;c<3;c++)data[i+c]=Math.round(old[c]*(1-opacity)+data[i+c]*opacity);
+  if(showBoard){
+    p.save();path(p,board);p.shadowColor='rgba(7,15,22,.70)';p.shadowBlur=15;p.shadowOffsetX=8;p.shadowOffsetY=12;p.fillStyle='#24182a';p.fill();p.shadowColor='transparent';path(p,board);p.clip();p.drawImage(photo,0,0);p.restore();
   }
 }
 
@@ -1402,10 +1316,8 @@ function referenceFrontPixels(){
     const src=((307+y-542)*w+(502+x-643))*4,dst=(y*w+x)*4;
     for(let k=0;k<3;k++){const sampled=Math.min(255,original[src+k]+[5,18,2][k]);data[dst+k]=Math.round(original[dst+k]*(1-alpha)+sampled*alpha);}
   }
-  unifyPhotoUSA(pixels,original);
-  if(!st.cutout)hidePhotoLouisiana(pixels,original);
-  shortenPhotoUSA(pixels);
   p.putImageData(pixels,0,0);
+  accurateCartoonUSA(p,source,st.cutout);
   const face=document.createElement('canvas'),S=CARTOON_FACE_SIZE;face.width=face.height=S;
   const f=face.getContext('2d',{willReadFrequently:true});f.imageSmoothingEnabled=true;f.imageSmoothingQuality='high';
   // Fit the photographed oval tightly inside the circular view of the globe.
