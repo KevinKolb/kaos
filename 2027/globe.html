@@ -271,6 +271,7 @@ button:disabled{opacity:.55;cursor:not-allowed}
   </div>
   <div class="row">
     <button id="trace" aria-pressed="false">Trace mode</button>
+    <button id="realistic" aria-pressed="true">Realistic</button>
     <button id="shade" aria-pressed="false">Shading</button>
     <button id="blue" aria-pressed="false">Blue oceans</button>
     <button id="grid" aria-pressed="true">Grid lines</button>
@@ -286,6 +287,8 @@ button:disabled{opacity:.55;cursor:not-allowed}
     <div id="label-fields"></div>
     <button id="label-reset" type="button">Reset labels</button>
   </details>
+  <div class="row"><button id="resetgulf">Reset Gulf position</button></div>
+  <p>Drag Gulf of ’Merica directly on the globe when water names are on.</p>
   <div id="cutbox">
     <p>Louisiana matches the wooden cutout and turns with the globe. Fit it to the board:</p>
     <label for="lw">LA width <input id="lw" type="range" min="20" max="110" value="45"><output id="lwv">45%</output></label>
@@ -303,6 +306,7 @@ button:disabled{opacity:.55;cursor:not-allowed}
     <button id="offline">Prepare offline</button>
     <button id="download">Download offline HTML</button>
   </div>
+  <p style="font-size:11px">Realistic land imagery: NASA Earth Observatory, Blue Marble: Next Generation.</p>
   <p id="offline-status" role="status" aria-live="polite">Checking offline availability…</p>
   <p id="iphone-hint">iPhone: in Safari, tap Share → Add to Home Screen. Open the installed globe while online, then prepare offline and test in Airplane Mode.</p>
   <p><kbd>H</kbd> / <kbd>F</kbd> toggle projection · <kbd>Space</kbd> spin · <kbd>L</kbd> Louisiana · <kbd>T</kbd> trace · <kbd>B</kbd> blue oceans · arrow keys nudge</p>
@@ -322,7 +326,9 @@ let ov = null; // when set, drawing goes to the flat Louisiana cutout layer inst
 let rawMap = false; // geographic sticker positions use unwarped spherical coordinates
 
 const OFFLINE_STATE = null; // replaced only in downloaded standalone copies
-const st = { spin: false, speed: 8, size: 96, trace: false, blue: true, cutout: true, lw: 45, lx: 5, ly: -8, lr: 0, shade: false, grid: true, landNames:false, waterNames:false, labels:{}, ry: 0, rx: 0 };
+const DEFAULT_GULF_LON=-87.69,DEFAULT_GULF_LAT=6.71;
+const SATELLITE_WORLD_SRC='globe-world-satellite.jpg',SATELLITE_USA_SRC='globe-usa-satellite.jpg';
+const st = { realistic:true,gulfLon:DEFAULT_GULF_LON,gulfLat:DEFAULT_GULF_LAT,spin: false, speed: 8, size: 96, trace: false, blue: true, cutout: true, lw: 45, lx: 5, ly: -8, lr: 0, shade: false, grid: true, landNames:false, waterNames:false, labels:{}, ry: 0, rx: 0 };
 
 // lon/lat -> texture pixels (equirectangular)
 // Magnify everything around Louisiana (like a lens on the globe), squeezing the rest of the world toward the back.
@@ -344,6 +350,13 @@ const latAt = y => 90 - y / H * 180;
 const T = (lon, lat) => [-95 + (lon + 91.5) * 17, 30 + (lat - 31) * 13];
 
 let pal;
+const satelliteWorld = typeof Image==='undefined'?null:new Image();
+const satelliteUSA = typeof Image==='undefined'?null:new Image();
+if(satelliteWorld)satelliteWorld.src=SATELLITE_WORLD_SRC;
+if(satelliteUSA)satelliteUSA.src=SATELLITE_USA_SRC;
+const imageReady=im=>!!(im&&im.complete&&im.naturalWidth);
+const realisticReady=()=>st.realistic&&!st.trace&&imageReady(satelliteWorld)&&imageReady(satelliteUSA);
+
 const PAL = {
   color: { ocean: '#f5f0de', wave: '#789fa1', grid: 'rgba(47,90,101,.16)', line: '#26334c', text: '#25374e', halo: '#fff7df', river: '#2b8fb0', ghost: '#527580' },
   trace: { ocean: '#000', wave: null, grid: 'rgba(255,255,255,.25)', line: '#fff', text: '#fff', halo: '#000', river: '#000', ghost: '#fff' }
@@ -655,6 +668,7 @@ function geoLand(name){
     }
     c.lineJoin='round';c.lineCap='round';
     if(st.trace){c.fillStyle='#000';c.fill('evenodd');}
+    else if(realisticReady()){/* the registered real-terrain atlas is already painted */}
     else{
       const base=INKS[col]||col,g=c.createLinearGradient(x0,y0,x1,y1);
       g.addColorStop(0,tint(base,'#fff3c7',.23));g.addColorStop(.55,base);g.addColorStop(1,tint(base,'#567b35',.17));
@@ -664,7 +678,7 @@ function geoLand(name){
       c.strokeStyle='rgba(255,248,211,.5)';c.lineWidth=sw*1.2;c.stroke();
       c.restore();
     }
-    c.lineWidth=sw;c.strokeStyle=pal.line;c.stroke();c.restore();
+    c.lineWidth=realisticReady()?2.6:sw;c.strokeStyle=realisticReady()?'rgba(16,40,36,.62)':pal.line;c.stroke();c.restore();
   }
 }
 function geoLabel(name,title,size,o={},point=GEO[name].anchor){
@@ -697,7 +711,7 @@ const CARTOON_WORLD = {
 // individual labels. The old illustrated artwork remains archived below.
 const LABEL_GROUPS = [
   ['Countries and land',[
-    ['USA','USA'],['Canada','CANADA'],['Alaska','ALASKA'],['Mexico','MEXICO'],['CentralAmerica','CENTRAL AMERICA'],
+    ['USA','USA'],['Canada','CANADIA'],['Alaska','ALASKA'],['Mexico','MEXICO'],['CentralAmerica','CENTRAL AMERICA'],
     ['SouthAmerica','SOUTH AMERICA'],['Cuba','CUBA'],['Greenland','GREENLAND'],['Iceland','ICELAND'],
     ['Europe','EUROPE'],['Africa','AFRICA'],['Asia','ASIA'],['Australia','AUSTRALIA'],['NewZealand','NEW ZEALAND'],
     ['Antarctica','ANTARCTICA'],['Hawaii','HAWAII']
@@ -782,14 +796,51 @@ function drawUSA(){
     const g=c.createLinearGradient(x0,y0,x1,y1);
     g.addColorStop(0,'#d2e899');g.addColorStop(.55,'#a4cf73');g.addColorStop(1,'#82ad59');c.fillStyle=g;
   }
-  c.fill('evenodd');if(!st.trace){c.save();c.clip('evenodd');c.strokeStyle='rgba(49,81,35,.18)';c.lineWidth=20;c.stroke();c.strokeStyle='rgba(255,250,202,.50)';c.lineWidth=11;c.stroke();c.restore();}c.lineWidth=9;c.strokeStyle=pal.line;c.stroke();c.restore();
+  c.fill('evenodd');
+  if(realisticReady()){
+    c.save();c.clip('evenodd');c.drawImage(satelliteUSA,x0,y0,x1-x0,y1-y0);c.restore();
+    c.lineWidth=3.8;c.strokeStyle='rgba(15,34,29,.75)';c.stroke();
+  }else{
+    if(!st.trace){c.save();c.clip('evenodd');c.strokeStyle='rgba(49,81,35,.18)';c.lineWidth=20;c.stroke();c.strokeStyle='rgba(255,250,202,.50)';c.lineWidth=11;c.stroke();c.restore();}
+    c.lineWidth=9;c.strokeStyle=pal.line;c.stroke();
+  }
+  c.restore();
   if(st.landNames&&!st.trace){
-    const [x,y]=project([-.18,.18]),lon=x/W*360-180,lat=90-y/H*180;
+    const [x,y]=project([-.045,.16]),lon=x/W*360-180,lat=90-y/H*180;
     const r=rawMap;rawMap=true;
-    try{namedLabel('USA',lon,lat,47,{rot:-.45})}finally{rawMap=r}
+    try{namedLabel('USA',lon,lat,44,{rot:-.25})}finally{rawMap=r}
   }
 }
+let gulfPatches=[],gulfHit=null,gulfQueued=false;
+function wrapLon(lon){return ((lon+180)%360+360)%360-180;}
+function paintGulf(){
+  gulfPatches=[];gulfHit=null;
+  const value=labelText('Gulf');
+  if(!st.waterNames||st.trace||!value.trim())return;
+  const size=44,lon=st.gulfLon,lat=st.gulfLat,[x,y]=Pr(lon,lat);
+  c.save();c.font=`${size}px ${FONT}`;
+  const k=1/Math.max(Math.cos(lat*D),.3),halfW=(c.measureText(value).width/2+size*.35)*k,halfH=size*1.08;c.restore();
+  gulfHit={x,y,halfW,halfH};
+  const wasRaw=rawMap;rawMap=true;
+  try{
+    for(const shift of [-W,0,W]){
+      const l=Math.max(0,Math.floor(x+shift-halfW)),r=Math.min(W,Math.ceil(x+shift+halfW)),t=Math.max(0,Math.floor(y-halfH)),b=Math.min(H,Math.ceil(y+halfH));
+      if(r<=l||b<=t)continue;
+      gulfPatches.push({x:l,y:t,pixels:c.getImageData(l,t,r-l,b-t)});
+      label(value,lon+shift/W*360,lat,size,{color:'#0d3b66',flag:true});
+    }
+  }finally{rawMap=wasRaw;}
+}
+function repaintGulf(){
+  const saved=c;c=tex.getContext('2d');
+  try{
+    for(const p of gulfPatches)c.putImageData(p.pixels,p.x,p.y);
+    paintGulf();map.needsUpdate=true;
+  }finally{c=saved;}
+}
+function queueGulfRedraw(){if(gulfQueued)return;gulfQueued=true;requestAnimationFrame(()=>{gulfQueued=false;repaintGulf();});}
 function draw() {
+  gulfPatches=[];gulfHit=null;
   MAG = st.cutout ? -0.47 : 0.38; // with the wooden board on, shrink the map's Louisiana to the board's size so the neighbors meet its edges
   pal = st.trace ? PAL.trace : st.blue ? { ...PAL.color, ocean: '#55bade', wave:'#d4f3fa', grid:'rgba(28,88,108,.19)', ghost:'#244c61' } : PAL.color;
   seed = 7;
@@ -801,8 +852,9 @@ function draw() {
     for (let lat = -75; lat <= 75; lat += 15) { const y = Pr(0, lat)[1]; c.beginPath(); c.moveTo(0, y); c.lineTo(W, y); c.stroke(); }
     for (let lon = -180; lon < 180; lon += 15) { const x = Pr(lon, 0)[0]; c.beginPath(); c.moveTo(x, 0); c.lineTo(x, H); c.stroke(); }
   }
+  if(realisticReady())c.drawImage(satelliteWorld,0,0,W,H);
   if(st.grid && !st.trace)drawGrid();
-  oceanMarks();
+  if(!realisticReady())oceanMarks();
 
   drawCartoonWorld();
   drawUSA();
@@ -812,7 +864,6 @@ function draw() {
     try {
       const water={small:true,color:'#164e72'};
       // The satirical Gulf name gets its own high-contrast headline under Louisiana.
-      namedLabel('Gulf',-92,2,46,{color:'#0d3b66',flag:true});
       for(const [key,lon,lat,size,angle] of [
         ['Atlantic',-21,-18,38,0],['Pacific',-174,-38,39,0],
         ['Pacific',165,13,38,0],['Indian',82,-23,38,0],['Arctic',80,82,32,Math.PI],
@@ -821,6 +872,7 @@ function draw() {
     }finally{rawMap=r}
   }
   if(st.trace)drawGrid();
+  else paintGulf();
   // The board physically covers the smaller USA silhouette. Do not erase the USA under it.
 }
 
@@ -1015,16 +1067,59 @@ function resize() {
 addEventListener('resize', resize);
 window.visualViewport?.addEventListener('resize', resize);
 
-let drag = null, tween = null, last = performance.now();
-glc.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY }; tween = null; glc.setPointerCapture(e.pointerId); });
-glc.addEventListener('pointermove', e => {
-  if (!drag) return;
-  const k = 2.4 / Math.min(glc.clientWidth || innerWidth, glc.clientHeight || innerHeight);
-  st.ry += (e.clientX - drag.x) * k; st.rx = Math.max(-1.45, Math.min(1.45, st.rx + (e.clientY - drag.y) * k));
-  drag = { x: e.clientX, y: e.clientY }; save();
+let drag=null,tween=null,last=performance.now();
+const pointerRay=new THREE.Raycaster(),unitSphere=new THREE.Sphere(new THREE.Vector3(),1);
+function surfacePoint(e){
+  const bounds=glc.getBoundingClientRect();
+  if(!bounds.width||!bounds.height)return null;
+  const ndc=new THREE.Vector2((e.clientX-bounds.left)/bounds.width*2-1,1-(e.clientY-bounds.top)/bounds.height*2);
+  cam.updateMatrixWorld();globe.updateWorldMatrix(true,false);pointerRay.setFromCamera(ndc,cam);
+  const world=pointerRay.ray.intersectSphere(unitSphere,new THREE.Vector3());
+  if(!world)return null;
+  const distance=pointerRay.ray.origin.distanceTo(world),v=globe.worldToLocal(world.clone());
+  const phi=Math.atan2(v.z,-v.x),lon=wrapLon(phi/D-180),lat=Math.asin(Math.max(-1,Math.min(1,v.y/v.length())))/D;
+  const [x,y]=Pr(lon,lat);return {lon,lat,x,y,distance};
+}
+function isGulfPoint(point){
+  if(!point||!gulfHit||!st.waterNames||st.trace)return false;
+  let dx=point.x-gulfHit.x;dx=((dx+W/2)%W+W)%W-W/2;
+  if(Math.abs(dx)>gulfHit.halfW||Math.abs(point.y-gulfHit.y)>gulfHit.halfH)return false;
+  // A hidden label cannot be grabbed through the physical cutout.
+  if(st.cutout&&board.visible){
+    board.updateWorldMatrix(true,false);
+    const hit=pointerRay.intersectObject(board,false)[0];
+    if(hit&&hit.distance<point.distance&&hit.uv){
+      const bx=Math.max(0,Math.min(BS-1,Math.floor(hit.uv.x*BS))),by=Math.max(0,Math.min(BS-1,Math.floor((1-hit.uv.y)*BS)));
+      if(bcv.getContext('2d').getImageData(bx,by,1,1).data[3]>128)return false;
+    }
+  }
+  return true;
+}
+glc.addEventListener('pointerdown',e=>{
+  if(drag)return;
+  tween=null;
+  const p=surfacePoint(e);
+  if(isGulfPoint(p)){
+    drag={kind:'gulf',pointer:e.pointerId,lonOffset:wrapLon(st.gulfLon-p.lon),latOffset:st.gulfLat-p.lat};
+    glc.style.cursor='move';
+  }else drag={kind:'globe',pointer:e.pointerId,x:e.clientX,y:e.clientY};
+  glc.setPointerCapture(e.pointerId);
 });
-const end = () => { drag = null; };
-glc.addEventListener('pointerup', end); glc.addEventListener('pointercancel', end);
+glc.addEventListener('pointermove',e=>{
+  if(!drag){if(e.pointerType==='mouse')glc.style.cursor=isGulfPoint(surfacePoint(e))?'move':'';return;}
+  if(drag.pointer!==e.pointerId)return;
+  if(drag.kind==='gulf'){
+    const p=surfacePoint(e);if(!p)return;
+    st.gulfLon=wrapLon(p.lon+drag.lonOffset);
+    st.gulfLat=Math.max(-80,Math.min(80,p.lat+drag.latOffset));
+    queueGulfRedraw();return;
+  }
+  const k=2.4/Math.min(glc.clientWidth||innerWidth,glc.clientHeight||innerHeight);
+  st.ry+=(e.clientX-drag.x)*k;st.rx=Math.max(-1.45,Math.min(1.45,st.rx+(e.clientY-drag.y)*k));
+  drag.x=e.clientX;drag.y=e.clientY;save();
+});
+const end=e=>{if(!drag||drag.pointer!==e.pointerId)return;drag=null;glc.style.cursor='';save();};
+glc.addEventListener('pointerup',end);glc.addEventListener('pointercancel',end);glc.addEventListener('lostpointercapture',end);
 
 function faceLouisiana() {
   const full = 2 * Math.PI, target = LA_RY + Math.round((st.ry - LA_RY) / full) * full;
@@ -1050,6 +1145,8 @@ const press = (id, on) => $(id).setAttribute('aria-pressed', on);
 function setSpin(on) { st.spin = on; press('spin', on); save(); }
 function redraw() { draw(); map.needsUpdate = true; drawCutout(); save(); }
 function syncLabelControls(){
+  press('realistic',st.realistic&&!st.trace);$('realistic').disabled=st.trace;
+  $('blue').disabled=st.trace||st.realistic;$('shade').disabled=st.trace||st.realistic;
   press('louisiana',st.cutout);press('landnames',st.landNames&&!st.trace);press('waternames',st.waterNames&&!st.trace);
   $('landnames').disabled=st.trace;$('waternames').disabled=st.trace;
 }
@@ -1072,13 +1169,15 @@ function apply() {
   press('shade', st.shade); press('grid', st.grid || st.trace); $('grid').disabled=st.trace;
   $('speed').value = st.speed; $('speedv').textContent = st.speed + '°/s';
   $('size').value = st.size; $('sizev').textContent = st.size + '%';
-  globe.material = st.shade ? litMat : flatMat; resize(); drawCutout();
+  globe.material = !st.trace&&(st.realistic||st.shade) ? litMat : flatMat; resize(); drawCutout();
 }
-function save() { window.claude?.hot?.snapshot?.(() => ({ ...st })); try { localStorage.setItem('kaos-cutout2', JSON.stringify(Object.fromEntries(['cutout','lw','lx','ly','lr','size','trace','blue','shade','grid','landNames','waterNames','labels','speed','ry','rx'].map(k=>[k,st[k]])))); } catch (e) {} }
+function save() { window.claude?.hot?.snapshot?.(() => ({ ...st })); try { localStorage.setItem('kaos-cutout2', JSON.stringify(Object.fromEntries(['realistic','gulfLon','gulfLat','cutout','lw','lx','ly','lr','size','trace','blue','shade','grid','landNames','waterNames','labels','speed','ry','rx'].map(k=>[k,st[k]])))); } catch (e) {} }
 
 $('spin').onclick = () => setSpin(!st.spin);
 $('face').onclick = faceLouisiana;
-$('trace').onclick = () => { st.trace = !st.trace; press('trace', st.trace); press('grid', st.grid || st.trace); $('grid').disabled=st.trace; syncLabelControls(); redraw(); };
+$('trace').onclick = () => { st.trace = !st.trace; press('trace', st.trace); press('grid', st.grid || st.trace); $('grid').disabled=st.trace; syncLabelControls(); globe.material=!st.trace&&(st.realistic||st.shade)?litMat:flatMat; redraw(); };
+$('realistic').onclick=()=>{if(!st.trace){st.realistic=!st.realistic;syncLabelControls();globe.material=st.realistic||st.shade?litMat:flatMat;redraw();}};
+$('resetgulf').onclick=()=>{st.gulfLon=DEFAULT_GULF_LON;st.gulfLat=DEFAULT_GULF_LAT;redraw();};
 $('louisiana').onclick=()=>{st.cutout=!st.cutout;syncLabelControls();redraw();};
 $('landnames').onclick=()=>{if(!st.trace){st.landNames=!st.landNames;syncLabelControls();redraw();}};
 $('waternames').onclick=()=>{if(!st.trace){st.waterNames=!st.waterNames;syncLabelControls();redraw();}};
@@ -1125,7 +1224,7 @@ document.addEventListener('visibilitychange',()=>{if(document.body.classList.con
 
 // Offline Home Screen app (iPhone/Android) and a completely standalone HTML
 // export (desktop). Both use only same-origin, versioned local assets.
-const OFFLINE_CACHE = 'kaos-globe-2027-v6';
+const OFFLINE_CACHE = 'kaos-globe-2027-v7';
 const offlineStatus = message => $('offline-status').textContent=message;
 const isLocalFile = location.protocol === 'file:' || !!OFFLINE_STATE;
 const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
@@ -1141,7 +1240,7 @@ async function prepareOffline(manual=false) {
     if(manual && navigator.onLine) {try {await reg.update();} catch(e) {}}
     await Promise.race([navigator.serviceWorker.ready,new Promise((_,reject)=>setTimeout(()=>reject(new Error('Offline setup took too long')),18000))]);
     const cache=await caches.open(OFFLINE_CACHE);
-    const assets=['globe.html','globe.webmanifest','globe-icon.png','vendor/three-r128.min.js'];
+    const assets=['globe.html','globe.webmanifest','globe-icon.png','vendor/three-r128.min.js','globe-world-satellite.jpg','globe-usa-satellite.jpg'];
     const hits=await Promise.all(assets.map(f=>cache.match(new URL(f,location.href).href)));
     if(hits.some(r=>!r)) {
       if(!navigator.onLine)throw new Error('Offline files are missing');
@@ -1157,9 +1256,12 @@ async function downloadOffline(){
   $('download').disabled=true;offlineStatus('Building your standalone HTML…');
   try{
     const src=new URL('globe.html',location.href), lib=new URL('vendor/three-r128.min.js',location.href);
-    const [pageRes,libRes]=await Promise.all([fetch(src),fetch(lib)]);
-    if(!pageRes.ok || !libRes.ok)throw new Error('Unable to fetch offline assets');
+    const [pageRes,libRes,worldRes,usaRes]=await Promise.all([fetch(src),fetch(lib),fetch(new URL('globe-world-satellite.jpg',location.href)),fetch(new URL('globe-usa-satellite.jpg',location.href))]);
+    if(!pageRes.ok || !libRes.ok || !worldRes.ok || !usaRes.ok)throw new Error('Unable to fetch offline assets');
     let html=await pageRes.text(); const three=await libRes.text();
+    const dataURL=async response=>await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;response.blob().then(blob=>reader.readAsDataURL(blob),reject);});
+    const [worldData,usaData]=await Promise.all([dataURL(worldRes),dataURL(usaRes)]);
+    html=html.replace("SATELLITE_WORLD_SRC='globe-world-satellite.jpg'","SATELLITE_WORLD_SRC="+JSON.stringify(worldData)).replace("SATELLITE_USA_SRC='globe-usa-satellite.jpg'","SATELLITE_USA_SRC="+JSON.stringify(usaData));
     const tag='<script id="three-lib" src="vendor/three-r128.min.js"></'+'script>';
     const mark='const OFFLINE_STATE = null;';
     if(!html.includes(tag)||!html.includes(mark)||!three.includes('THREE'))throw new Error('Unexpected source');
@@ -1200,9 +1302,13 @@ function start(data) {
   if(!st.labels||typeof st.labels!=='object'||Array.isArray(st.labels))st.labels={};
   st.labels=Object.fromEntries(Object.entries(st.labels).filter(([k,v])=>Object.hasOwn(LABEL_DEFAULTS,k)&&typeof v==='string').map(([k,v])=>[k,v.slice(0,75)]));
   if(st.labels.Gulf==='Gulf of America')delete st.labels.Gulf;
+  if(st.labels.Canada==='CANADA')delete st.labels.Canada;
+  st.gulfLon=Number.isFinite(st.gulfLon)?wrapLon(st.gulfLon):DEFAULT_GULF_LON;
+  st.gulfLat=Number.isFinite(st.gulfLat)?Math.max(-80,Math.min(80,st.gulfLat)):DEFAULT_GULF_LAT;
   populateLabelEditor();
   if (matchMedia('(prefers-reduced-motion: reduce)').matches && !(data && 'spin' in data)) st.spin = false;
   const go = () => { draw(); map.needsUpdate = true; apply(); $('load')?.remove(); requestAnimationFrame(frame); };
+  for(const im of [satelliteWorld,satelliteUSA])if(im&&!imageReady(im))im.addEventListener('load',()=>{draw();map.needsUpdate=true;},{once:true});
   Promise.race([Promise.all([document.fonts.load(`80px ${FONT}`),document.fonts.load('700 28px "Barlow Condensed"')]), new Promise(r => setTimeout(r, 2500))]).then(go, go);
 }
 window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
