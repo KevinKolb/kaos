@@ -218,7 +218,6 @@ button{font:600 14px system-ui,sans-serif;min-height:40px;padding:8px 12px;borde
 button:hover{border-color:var(--gold)}
 button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 button[aria-pressed=true]{background:var(--gold);color:#16131f;border-color:var(--gold)}
-#face{background:var(--green);border-color:var(--green);color:#fff}
 label{display:grid;grid-template-columns:5.2em minmax(0,1fr) 3.2em;align-items:center;gap:8px;font-size:13px;margin-bottom:6px}
 input[type=range]{width:100%;accent-color:var(--gold);height:28px}
 output{text-align:right;font-variant-numeric:tabular-nums}
@@ -275,7 +274,6 @@ button:disabled{opacity:.55;cursor:not-allowed}
 .segmented button{min-height:37px;border-color:transparent!important;border-radius:7px;padding:7px 4px}
 .segmented button[aria-pressed=false]{background:transparent;color:#c2b9cb}
 #project{min-height:46px;font-size:15px;margin-bottom:4px}
-#face{background:#262036;border-color:#49405b;color:var(--ink)}
 #cutbox{padding-top:5px}
 #restore-panel,#label-editor{margin:8px 0 0;padding:7px 9px;background:#1c1828;border-color:#49405b}
 #restore-panel summary,#label-editor summary,.help-panel summary{font-size:13px;color:#e3dbea;cursor:pointer;font-weight:650}
@@ -303,13 +301,6 @@ button:disabled{opacity:.55;cursor:not-allowed}
     <button id="project" class="full-button">Projection mode</button>
     <p class="hint">Tap the top-left corner (or press H or F) to show the controls again.</p>
     <label for="size">Globe size <input id="size" type="range" min="40" max="100" value="96"><output id="sizev">96%</output></label>
-    <button id="copysettings" class="full-button" type="button">Copy projection settings</button>
-    <details id="restore-panel"><summary>Restore projection settings</summary>
-      <p class="hint">Paste the saved settings or restore link. Works offline too.</p>
-      <textarea id="restore-input" aria-label="Saved projection settings or restore link" placeholder="Paste copied settings or restore link"></textarea>
-      <button id="restoresettings" class="full-button" type="button">Restore settings</button>
-    </details>
-    <p id="settings-status" role="status" aria-live="polite"></p>
   </section>
   <section class="control-group" aria-label="Globe appearance">
     <h2>Globe appearance</h2>
@@ -345,14 +336,6 @@ button:disabled{opacity:.55;cursor:not-allowed}
       <p class="hint">Drag Gulf of ’Merica directly on the globe.</p>
     </div>
   </section>
-  <section class="control-group" aria-label="Rotation">
-    <h2>Rotation</h2>
-    <div class="toggle-grid">
-      <button id="face">Face Louisiana</button>
-      <button id="spin" aria-pressed="false">Spin</button>
-    </div>
-    <label for="speed">Spin speed <input id="speed" type="range" min="1" max="40" value="8"><output id="speedv">8°/s</output></label>
-  </section>
   <section class="control-group" aria-label="Louisiana cutout alignment">
     <h2>Louisiana cutout</h2>
     <button id="louisiana" class="full-button" aria-pressed="false">Show Louisiana cutout</button>
@@ -371,8 +354,18 @@ button:disabled{opacity:.55;cursor:not-allowed}
     <p id="offline-status" role="status" aria-live="polite">Checking offline availability…</p>
     <p id="iphone-hint" class="hint">iPhone: in Safari, tap Share → Add to Home Screen. Open while online, prepare offline, then test in Airplane Mode.</p>
   </section>
+  <section class="control-group" aria-label="Projection settings">
+    <h2>Projection settings</h2>
+    <button id="copysettings" class="full-button" type="button">Copy projection settings</button>
+    <details id="restore-panel"><summary>Restore projection settings</summary>
+      <p class="hint">Paste the saved settings or restore link. Works offline too.</p>
+      <textarea id="restore-input" aria-label="Saved projection settings or restore link" placeholder="Paste copied settings or restore link"></textarea>
+      <button id="restoresettings" class="full-button" type="button">Restore settings</button>
+    </details>
+    <p id="settings-status" role="status" aria-live="polite"></p>
+  </section>
   <details class="help-panel"><summary>Keyboard shortcuts & map credits</summary>
-    <p><kbd>H</kbd> / <kbd>F</kbd> projection · <kbd>Space</kbd> spin · <kbd>L</kbd> face Louisiana · <kbd>T</kbd> trace · <kbd>B</kbd> blue oceans · arrow keys nudge</p>
+    <p><kbd>H</kbd> / <kbd>F</kbd> projection · <kbd>L</kbd> face Louisiana · <kbd>T</kbd> trace · <kbd>B</kbd> blue oceans · arrow keys nudge</p>
     <p class="hint">Earth imagery: NASA Earth Observatory, Blue Marble: Next Generation. Coastlines and borders: Natural Earth.</p>
   </details>
 </div>
@@ -1259,7 +1252,7 @@ function frame(now) {
     tween.t = Math.min(1, tween.t + dt / 1.2); const e = 1 - (1 - tween.t) ** 3;
     st.ry = tween.ry0 + (tween.ry1 - tween.ry0) * e; st.rx = tween.rx0 + (tween.rx1 - tween.rx0) * e;
     if (tween.t >= 1) { tween = null; save(); }
-  } else if (st.spin && !drag) st.ry += st.speed * D * dt;
+  }
   spin.rotation.y = st.ry; tilt.rotation.x = st.rx;
   R.render(scene, cam);
   requestAnimationFrame(frame);
@@ -1268,7 +1261,7 @@ function frame(now) {
 // ---------- controls ----------
 const $ = id => document.getElementById(id);
 const press = (id, on) => $(id).setAttribute('aria-pressed', on);
-function setSpin(on) { st.spin = on; press('spin', on); save(); }
+function setSpin() { st.spin = false; save(); }
 function redraw() { draw(); map.needsUpdate = true; drawCutout(); save(); }
 function syncLabelControls(){
   press('realistic',st.realistic&&!st.trace);
@@ -1297,16 +1290,13 @@ function populateLabelEditor(){
 }
 function apply() {
   syncLabelControls();
-  press('spin', st.spin); press('trace', st.trace); press('blue', st.blue);   for (const k of ['lw', 'lx', 'ly', 'lr']) { $(k).value = st[k]; $(k + 'v').textContent = st[k] + (k === 'lr' ? '°' : '%'); }
+  press('trace', st.trace); press('blue', st.blue);   for (const k of ['lw', 'lx', 'ly', 'lr']) { $(k).value = st[k]; $(k + 'v').textContent = st[k] + (k === 'lr' ? '°' : '%'); }
   press('shade', st.shade); press('grid', st.grid || st.trace); $('grid').disabled=st.trace;
-  $('speed').value = st.speed; $('speedv').textContent = st.speed + '°/s';
   $('size').value = st.size; $('sizev').textContent = st.size + '%';
   globe.material = !st.trace&&(st.realistic||st.shade) ? litMat : flatMat; resize(); drawCutout();
 }
 function save() { window.claude?.hot?.snapshot?.(() => ({ ...st })); try { localStorage.setItem('kaos-cutout2', JSON.stringify(Object.fromEntries(['geographyVersion','realistic','gulfLon','gulfLat','cutout','lw','lx','ly','lr','size','trace','blue','shade','grid','countryBorders','landNames','waterNames','labels','speed','ry','rx'].map(k=>[k,st[k]])))); } catch (e) {} }
 
-$('spin').onclick = () => setSpin(!st.spin);
-$('face').onclick = faceLouisiana;
 function setViewMode(mode){
   if(mode==='trace')st.trace=true;
   else{st.trace=false;st.realistic=mode==='realistic';}
@@ -1326,7 +1316,6 @@ $('cutreset').onclick = () => { Object.assign(st, { lw: 45, lx: 5, ly: -8, lr: 0
 $('countrylines').onclick=()=>{st.countryBorders=!st.countryBorders;press('countrylines',st.countryBorders);redraw();};
 $('grid').onclick = () => { st.grid = !st.grid; press('grid', st.grid); redraw(); };
 $('shade').onclick = () => { st.shade = !st.shade; apply(); save(); };
-$('speed').oninput = e => { st.speed = +e.target.value; $('speedv').textContent = st.speed + '°/s'; save(); };
 $('size').oninput = e => { st.size = +e.target.value; $('sizev').textContent = st.size + '%'; resize(); save(); };
 // Projection: keep the canvas unobstructed, including on touch devices.
 let wakeLock = null;
@@ -1430,7 +1419,6 @@ function projectionSummary(snapshot,viewport){
     'Water names: '+yn(snapshot.waterNames),
     'Blue oceans: '+yn(snapshot.blue),
     'Shading: '+yn(snapshot.shade),
-    'Spin: Off (saved alignment is fixed)',
     'Gulf label: '+snapshot.gulfLon.toFixed(4)+'° longitude, '+snapshot.gulfLat.toFixed(4)+'° latitude',
     ...custom.length?['','Custom labels:',...custom]:[],
     '',
@@ -1462,7 +1450,7 @@ $('restoresettings').onclick=()=>{
 };
 // Offline Home Screen app (iPhone/Android) and a completely standalone HTML
 // export (desktop). Both use only same-origin, versioned local assets.
-const OFFLINE_CACHE = 'kaos-globe-2027-v11';
+const OFFLINE_CACHE = 'kaos-globe-2027-v12';
 const offlineStatus = message => $('offline-status').textContent=message;
 const isLocalFile = location.protocol === 'file:' || !!OFFLINE_STATE;
 const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
@@ -1521,7 +1509,6 @@ addEventListener('keydown', e => {
   const k = e.key.toLowerCase();
   if (k === 'h') toggleUI();
   else if (k === 'f') toggleUI();
-  else if (k === ' ') { e.preventDefault(); setSpin(!st.spin); }
   else if (k === 'l') faceLouisiana();
   else if (k === 't') setViewMode(st.trace?(st.realistic?'realistic':'map'):'trace');
   else if (k === 'b') $('blue').click();
@@ -1552,7 +1539,7 @@ function start(data) {
     }catch(e){settingsStatus('This projection restore link is invalid.');}
   }
   populateLabelEditor();
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches && !(data && 'spin' in data)) st.spin = false;
+  st.spin = false; // positioning is manual, with no automatic spin
   const go = () => { draw(); map.needsUpdate = true; apply(); $('load')?.remove(); requestAnimationFrame(frame); };
   for(const im of [satelliteWorld])if(im&&!imageReady(im))im.addEventListener('load',()=>{draw();map.needsUpdate=true;},{once:true});
   Promise.race([Promise.all([document.fonts.load(`80px ${FONT}`),document.fonts.load('700 28px "Barlow Condensed"')]), new Promise(r => setTimeout(r, 2500))]).then(go, go);
